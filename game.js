@@ -200,6 +200,9 @@ function showResultModal(won) {
     if (state.level === 1 && state.unlockedLevel < 2) {
       state.unlockedLevel = 2;
       localStorage.setItem("solar_farm_unlocked_level", "2");
+    } else if (state.level === 2 && state.unlockedLevel < 3) {
+      state.unlockedLevel = 3;
+      localStorage.setItem("solar_farm_unlocked_level", "3");
     }
     updateLevelButtons();
     if (resultBadge) resultBadge.textContent = "Victory";
@@ -229,21 +232,46 @@ function startGame() {
   state.credits = cfg.credits;
   state.day = state.level;
   state.totalGeneratedKwh = 0;
-  state.levelTimeLeft = 90;
+  state.levelTimeLeft = state.level === 2 ? 120 : 90;
   state.levelStatus = "playing";
   state.started = true;
+
+  if (state.level === 2) {
+    state.panelCols = 10;
+    state.panelRows = 5;
+    state.batteryCols = 3;
+    state.batteryRows = 5;
+    state.clouds = [
+      { x: 0.1, y: 0.12, s: 1.1, speed: 0.011 },
+      { x: 0.34, y: 0.17, s: 0.9, speed: 0.009 },
+      { x: 0.56, y: 0.1, s: 1.0, speed: 0.012 },
+      { x: 0.78, y: 0.2, s: 0.8, speed: 0.008 },
+      { x: 0.92, y: 0.13, s: 0.95, speed: 0.01 },
+    ];
+  } else {
+    state.panelCols = 8;
+    state.panelRows = 4;
+    state.batteryCols = 2;
+    state.batteryRows = 4;
+  }
+
   if (resultModal) resultModal.classList.add("hidden");
   startScreen.classList.add("hidden");
   instructionsModal.classList.add("hidden");
   hudTop.classList.remove("hud-hidden");
   hudBottom.classList.remove("hud-hidden");
   if (tutorialPanel) {
-    tutorialPanel.classList.toggle("hidden", state.level !== 1);
+    tutorialPanel.classList.toggle("hidden", state.level > 2);
   }
 }
 
 function updateTutorial(dt = 0) {
-  if (!state.started || state.level !== 1 || !tutorialPanel) return;
+  if (!state.started || state.level > 2 || !tutorialPanel) return;
+
+  const isL2 = state.level === 2;
+  const targetKwh = isL2 ? 120 : 60;
+  const targetBatCount = isL2 ? 5 : 4;
+  const targetCharge = isL2 ? 0.5 : 0.4;
 
   if (state.levelStatus === "playing") {
     state.levelTimeLeft = Math.max(0, state.levelTimeLeft - dt);
@@ -266,23 +294,24 @@ function updateTutorial(dt = 0) {
 
   const genKwh = state.totalGeneratedKwh;
   const bCount = state.batteries.size;
-  const pDone = genKwh >= 60;
-  const bDone = bCount >= 4 && state.batteryCharge >= 0.4;
-  const rDone = state.rotatedToSouth;
+  const pDone = genKwh >= targetKwh;
+  const bDone = bCount >= targetBatCount && state.batteryCharge >= targetCharge;
+  const rDone = state.rotatedToSouth || isL2;
   const dDone = state.gridSatisfaction >= 0.99;
 
-  if (tutPanelsCount) tutPanelsCount.textContent = `${Math.min(Math.floor(genKwh), 60)}/60`;
-  if (tutBatteriesCount) tutBatteriesCount.textContent = `${Math.min(bCount, 4)}/4`;
+  if (tutPanelsCount) tutPanelsCount.textContent = `${Math.min(Math.floor(genKwh), targetKwh)}/${targetKwh}`;
+  if (tutBatteriesCount) tutBatteriesCount.textContent = `${Math.min(bCount, targetBatCount)}/${targetBatCount}`;
 
   if (tutPanels) {
     tutPanels.classList.toggle("done", pDone);
-    tutPanels.firstChild.textContent = `${pDone ? "✅" : "⬜"} Generate 60 kWh (`;
+    tutPanels.firstChild.textContent = `${pDone ? "✅" : "⬜"} Generate ${targetKwh} kWh (`;
   }
   if (tutBatteries) {
     tutBatteries.classList.toggle("done", bDone);
-    tutBatteries.firstChild.textContent = `${bDone ? "✅" : "⬜"} Battery ≥ 40% & 4 units (`;
+    tutBatteries.firstChild.textContent = `${bDone ? "✅" : "⬜"} Battery ≥ ${Math.round(targetCharge * 100)}% & ${targetBatCount} units (`;
   }
   if (tutRotate) {
+    tutRotate.style.display = isL2 ? "none" : "";
     tutRotate.classList.toggle("done", rDone);
     tutRotate.textContent = `${rDone ? "✅" : "⬜"} Rotate a panel to face South (S)`;
   }
