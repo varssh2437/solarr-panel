@@ -6,6 +6,8 @@ const hudBattery = document.getElementById("hud-battery");
 const hudCredits = document.getElementById("hud-credits");
 const hudDay = document.getElementById("hud-day");
 const hudSun = document.getElementById("hud-sun");
+const hudFacing = document.getElementById("hud-facing");
+const btnRotate = document.getElementById("btn-rotate");
 const hudTop = document.getElementById("hud-top");
 const hudBottom = document.getElementById("hud-bottom");
 const startScreen = document.getElementById("start-screen");
@@ -27,6 +29,16 @@ const COSTS = {
   battery: 150,
 };
 
+const ORIENTATIONS = ["E", "SE", "S", "SW", "W"];
+const ORIENTATION_EFFICIENCY = {
+  E: 0.78,
+  SE: 0.92,
+  S: 1.0,
+  SW: 0.92,
+  W: 0.78,
+};
+const PANEL_BASE_KW = 5;
+
 const state = {
   started: false,
   level: 1,
@@ -38,12 +50,20 @@ const state = {
   credits: 1200,
   batteryCharge: 0.45,
   selectedTool: "panel",
+  selectedOrientationIndex: 2, // "S"
   hover: { zone: null, col: -1, row: -1 },
   panelCols: 8,
   panelRows: 4,
   batteryCols: 2,
   batteryRows: 4,
-  panels: new Set(["0,0", "1,0", "0,1", "1,1", "2,1", "3,1"]),
+  panels: new Map([
+    ["0,0", { orientation: "SE" }],
+    ["1,0", { orientation: "S" }],
+    ["0,1", { orientation: "E" }],
+    ["1,1", { orientation: "S" }],
+    ["2,1", { orientation: "SW" }],
+    ["3,1", { orientation: "W" }],
+  ]),
   batteries: new Set(["0,0", "0,1", "0,2"]),
   clouds: [
     { x: 0.14, y: 0.14, s: 1.0, speed: 0.008 },
@@ -123,7 +143,10 @@ function update(dt) {
   }
 
   const sunFactor = getSunIntensity();
-  const outputKw = state.panels.size * 5 * sunFactor;
+  let outputKw = 0;
+  for (const panel of state.panels.values()) {
+    outputKw += getPanelOutput(panel.orientation, sunFactor);
+  }
   const capacity = Math.max(1, state.batteries.size * 100);
   state.batteryCharge = Math.min(1, state.batteryCharge + (outputKw * dt) / (capacity * 2.5));
 
@@ -295,6 +318,17 @@ function drawZoneLabel(zone, label) {
   ctx.restore();
 }
 
+function getPanelOutput(orientation, sunFactor) {
+  const eff = ORIENTATION_EFFICIENCY[orientation] || 0.85;
+  return PANEL_BASE_KW * eff * sunFactor;
+}
+
+function getPanelStatus(outputKw) {
+  if (outputKw >= 3.8) return { label: "Optimal", color: "#22c55e" };
+  if (outputKw >= 2.6) return { label: "Active", color: "#facc15" };
+  return { label: "Low Sun", color: "#fb923c" };
+}
+
 function drawPanelArena(zone, sunFactor) {
   // Base gravel pad
   ctx.fillStyle = "rgba(214, 206, 184, 0.9)";
@@ -308,11 +342,14 @@ function drawPanelArena(zone, sunFactor) {
 
   const cellW = zone.w / zone.cols;
   const cellH = zone.h / zone.rows;
+  const currentOrientation = ORIENTATIONS[state.selectedOrientationIndex];
 
   for (let r = 0; r < zone.rows; r++) {
     for (let c = 0; c < zone.cols; c++) {
       const cx = zone.x + c * cellW;
       const cy = zone.y + r * cellH;
+      const key = `${c},${r}`;
+      const existing = state.panels.get(key);
       const isHovered =
         state.hover.zone === "panel" && state.hover.col === c && state.hover.row === r;
 
@@ -321,8 +358,13 @@ function drawPanelArena(zone, sunFactor) {
       ctx.fillRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
 
       if (isHovered && state.selectedTool === "panel") {
-        ctx.fillStyle = "rgba(250, 204, 21, 0.28)";
+        const canPlace = !existing && state.credits >= COSTS.panel;
+        ctx.fillStyle = canPlace ? "rgba(34, 197, 94, 0.24)" : "rgba(239, 68, 68, 0.24)";
         ctx.fillRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
+        ctx.strokeStyle = canPlace ? "#22c55e" : "#ef4444";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+      } else if (isHovered && existing) {
         ctx.strokeStyle = "#facc15";
         ctx.lineWidth = 2;
         ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
@@ -332,8 +374,10 @@ function drawPanelArena(zone, sunFactor) {
         ctx.strokeRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
       }
 
-      if (state.panels.has(`${c},${r}`)) {
-        drawSolarPanel(cx, cy, cellW, cellH, sunFactor);
+      if (existing) {
+        drawSolarPanel(cx, cy, cellW, cellH, sunFactor, existing.orientation, false);
+      } else if (isHovered && state.selectedTool === "panel" && state.credits >= COSTS.panel) {
+        drawSolarPanel(cx, cy, cellW, cellH, sunFactor, currentOrientation, true);
       }
     }
   }
@@ -341,36 +385,58 @@ function drawPanelArena(zone, sunFactor) {
   drawZoneLabel(zone, "SOLAR PANEL ARENA");
 }
 
-function drawSolarPanel(x, y, w, h, sunFactor) {
+function drawSolarPanel(x, y, w, h, sunFactor, orientation, isGhost) {
   const pad = Math.min(w, h) * 0.14;
-  const px = x + pad;
-  const py = y + pad;
   const pw = w - pad * 2;
   const ph = h - pad * 2;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
 
-  // Shadow
-  ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
-  ctx.fillRect(px + 4, py + 6, pw, ph);
+  const angleMap = {
+    E: -0.22,
+    SE: -0.11,
+    S: 0,
+    SW: 0.11,
+    W: 0.22,
+  };
+  const skew = angleMap[orientation] || 0;
+  const kw = getPanelOutput(orientation, sunFactor);
+  const status = getPanelStatus(kw);
 
-  // Frame
+  ctx.save();
+  if (isGhost) ctx.globalAlpha = 0.55;
+
+  // Ground shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.2)";
+  ctx.fillRect(cx - pw / 2 + 4, cy - ph / 2 + 7, pw, ph);
+
+  // Support stand
+  ctx.fillStyle = "#475569";
+  ctx.fillRect(cx - 4, cy + ph * 0.18, 8, ph * 0.32);
+
+  // Tilted panel sprite transform
+  ctx.translate(cx, cy - 2);
+  ctx.transform(1, skew, skew * 0.35, 0.88, 0, 0);
+
+  // Aluminum frame
   ctx.fillStyle = "#cbd5e1";
-  ctx.fillRect(px - 2, py - 2, pw + 4, ph + 4);
+  ctx.fillRect(-pw / 2 - 2, -ph / 2 - 2, pw + 4, ph + 4);
 
   // Photovoltaic surface
-  const grad = ctx.createLinearGradient(px, py, px + pw, py + ph);
+  const grad = ctx.createLinearGradient(-pw / 2, -ph / 2, pw / 2, ph / 2);
   grad.addColorStop(0, "#1d4ed8");
   grad.addColorStop(0.5, "#1e3a8a");
   grad.addColorStop(1, "#0f2766");
   ctx.fillStyle = grad;
-  ctx.fillRect(px, py, pw, ph);
+  ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
 
-  // Sun glint sheen
+  // Directional sun glint
   ctx.fillStyle = `rgba(255, 255, 255, ${0.12 + sunFactor * 0.14})`;
   ctx.beginPath();
-  ctx.moveTo(px, py);
-  ctx.lineTo(px + pw * 0.45, py);
-  ctx.lineTo(px + pw * 0.15, py + ph);
-  ctx.lineTo(px, py + ph);
+  ctx.moveTo(-pw / 2, -ph / 2);
+  ctx.lineTo(-pw * 0.05, -ph / 2);
+  ctx.lineTo(-pw * 0.35, ph / 2);
+  ctx.lineTo(-pw / 2, ph / 2);
   ctx.closePath();
   ctx.fill();
 
@@ -378,11 +444,42 @@ function drawSolarPanel(x, y, w, h, sunFactor) {
   ctx.strokeStyle = "rgba(191, 219, 254, 0.45)";
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(px + pw / 2, py);
-  ctx.lineTo(px + pw / 2, py + ph);
-  ctx.moveTo(px, py + ph / 2);
-  ctx.lineTo(px + pw, py + ph / 2);
+  ctx.moveTo(0, -ph / 2);
+  ctx.lineTo(0, ph / 2);
+  ctx.moveTo(-pw / 2, 0);
+  ctx.lineTo(pw / 2, 0);
   ctx.stroke();
+
+  ctx.restore();
+
+  if (!isGhost) {
+    // Status LED dot (top-right corner)
+    ctx.fillStyle = status.color;
+    ctx.beginPath();
+    ctx.arc(x + w - pad - 4, y + pad + 4, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.65)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Orientation + capacity badge
+    ctx.save();
+    ctx.font = "700 10px system-ui, -apple-system, sans-serif";
+    const label = `${orientation} · ${kw.toFixed(1)}kW`;
+    const tw = ctx.measureText(label).width;
+    const bw = tw + 8;
+    const bh = 15;
+    const bx = cx - bw / 2;
+    const by = y + h - bh - 3;
+    ctx.fillStyle = "rgba(15, 29, 24, 0.82)";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 4);
+    ctx.fill();
+    ctx.fillStyle = "#f4f9f6";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, bx + 4, by + bh / 2 + 0.5);
+    ctx.restore();
+  }
 }
 
 function drawBatteryZone(zone) {
@@ -527,8 +624,12 @@ canvas.addEventListener("click", (e) => {
 
   if (state.selectedTool === "panel" && hit.zone === "panel") {
     if (!state.panels.has(key) && state.credits >= COSTS.panel) {
-      state.panels.add(key);
+      state.panels.set(key, { orientation: ORIENTATIONS[state.selectedOrientationIndex] });
       state.credits -= COSTS.panel;
+    } else if (state.panels.has(key)) {
+      const existing = state.panels.get(key);
+      const nextIdx = (ORIENTATIONS.indexOf(existing.orientation) + 1) % ORIENTATIONS.length;
+      existing.orientation = ORIENTATIONS[nextIdx];
     }
   } else if (state.selectedTool === "battery" && hit.zone === "battery") {
     if (!state.batteries.has(key) && state.credits >= COSTS.battery) {
@@ -556,9 +657,26 @@ btnCloseInstructions.addEventListener("click", () => {
   instructionsModal.classList.add("hidden");
 });
 
+function cycleOrientation() {
+  state.selectedOrientationIndex =
+    (state.selectedOrientationIndex + 1) % ORIENTATIONS.length;
+  hudFacing.textContent = ORIENTATIONS[state.selectedOrientationIndex];
+}
+
+btnRotate.addEventListener("click", cycleOrientation);
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "r" || e.key === "R") {
+    cycleOrientation();
+  }
+});
+
 toolButtons.forEach((btn) => {
+  if (btn.id === "btn-rotate") return;
   btn.addEventListener("click", () => {
-    toolButtons.forEach((b) => b.classList.remove("active"));
+    toolButtons.forEach((b) => {
+      if (b.id !== "btn-rotate") b.classList.remove("active");
+    });
     btn.classList.add("active");
     state.selectedTool = btn.dataset.tool;
   });
