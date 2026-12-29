@@ -160,8 +160,25 @@
           <span class="hud-label">Sun</span>
           <span class="hud-value" id="hud-sun">100%</span>
         </div>
+        <button id="btn-pause" class="tool-btn" type="button" style="background: var(--hud-bg); border: 1px solid var(--hud-border); border-radius: 10px; pointer-events: auto;">
+          <span class="tool-icon" aria-hidden="true">⏸️</span>
+          <span class="tool-name">Pause</span>
+        </button>
       </div>
     </header>
+
+    <!-- Pause Modal -->
+    <section id="pause-modal" class="hidden" aria-label="Game paused" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="start-badge">Paused</div>
+        <h2>Game Paused</h2>
+        <p class="start-desc">Simulation is paused. Resume when you're ready to manage your solar farm.</p>
+        <div class="start-actions">
+          <button id="btn-resume" class="btn-primary" type="button">Resume</button>
+          <button id="btn-menu" class="btn-secondary" type="button">Main Menu</button>
+        </div>
+      </div>
+    </section>
 
     <!-- Level 1 Tutorial Panel -->
     <aside id="tutorial-panel" class="hidden" aria-label="Level 1 Objectives">

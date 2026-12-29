@@ -19,6 +19,10 @@ const instructionsModal = document.getElementById("instructions-modal");
 const btnPlay = document.getElementById("btn-play");
 const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
+const btnPause = document.getElementById("btn-pause");
+const pauseModal = document.getElementById("pause-modal");
+const btnResume = document.getElementById("btn-resume");
+const btnMenu = document.getElementById("btn-menu");
 const resultModal = document.getElementById("result-modal");
 const resultBadge = document.getElementById("result-badge");
 const resultTitle = document.getElementById("result-title");
@@ -60,7 +64,9 @@ const BATTERY_UNIT_KWH = 100;
 const BATTERY_MAX_RATE_KW = 8;
 
 const state = {
+  gameState: "menu", // "menu" | "levelSelect" | "playing" | "paused" | "completed" | "gameover"
   started: false,
+  paused: false,
   level: 1,
   unlockedLevel: Number(localStorage.getItem("solar_farm_unlocked_level")) || 1,
   levelTimeLeft: 90,
@@ -230,6 +236,20 @@ function showResultModal(won) {
   resultModal.classList.remove("hidden");
 }
 
+function setGameState(next) {
+  state.gameState = next;
+  state.paused = next === "paused";
+  if (pauseModal) pauseModal.classList.toggle("hidden", next !== "paused");
+  if (next === "menu" || next === "levelSelect") {
+    state.started = false;
+    startScreen.classList.remove("hidden");
+    hudTop.classList.add("hud-hidden");
+    hudBottom.classList.add("hud-hidden");
+    if (tutorialPanel) tutorialPanel.classList.add("hidden");
+    if (resultModal) resultModal.classList.add("hidden");
+  }
+}
+
 function startGame() {
   const cfg = LEVELS[state.level] || LEVELS[1];
   state.credits = cfg.credits;
@@ -238,6 +258,7 @@ function startGame() {
   state.levelTimeLeft = state.level === 2 ? 120 : 90;
   state.levelStatus = "playing";
   state.started = true;
+  setGameState("playing");
 
   if (state.level === 2) {
     state.panelCols = 10;
@@ -326,15 +347,18 @@ function updateTutorial(dt = 0) {
   if (state.levelStatus === "playing") {
     if (pDone && bDone && rDone && dDone) {
       state.levelStatus = "won";
+      state.gameState = "completed";
       showResultModal(true);
     } else if (state.levelTimeLeft <= 0) {
       state.levelStatus = "lost";
+      state.gameState = "gameover";
       showResultModal(false);
     }
   }
 }
 
 function update(dt) {
+  if (state.paused) return;
   state.elapsed += dt;
 
   for (const cloud of state.clouds) {
@@ -1326,9 +1350,30 @@ function cycleOrientation() {
 
 btnRotate.addEventListener("click", cycleOrientation);
 
+if (btnPause) {
+  btnPause.addEventListener("click", () => {
+    if (state.gameState === "playing") setGameState("paused");
+  });
+}
+
+if (btnResume) {
+  btnResume.addEventListener("click", () => {
+    if (state.gameState === "paused") setGameState("playing");
+  });
+}
+
+if (btnMenu) {
+  btnMenu.addEventListener("click", () => {
+    setGameState("menu");
+  });
+}
+
 window.addEventListener("keydown", (e) => {
   if (e.key === "r" || e.key === "R") {
     cycleOrientation();
+  } else if (e.key === "p" || e.key === "P" || e.key === "Escape") {
+    if (state.gameState === "playing") setGameState("paused");
+    else if (state.gameState === "paused") setGameState("playing");
   }
 });
 
