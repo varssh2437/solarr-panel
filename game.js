@@ -774,18 +774,21 @@ canvas.addEventListener("mousedown", (e) => {
 
   const key = `${hit.col},${hit.row}`;
   if (hit.zone === "panel" && state.panels.has(key)) {
+    const panel = state.panels.get(key);
     state.selectedObject = { zone: "panel", key };
+    hudFacing.textContent = panel.orientation;
     state.drag = {
       active: true,
       moved: false,
       zone: "panel",
       originKey: key,
-      data: state.panels.get(key),
+      data: panel,
       startX: mx,
       startY: my,
       x: mx,
       y: my,
     };
+    canvas.style.cursor = "grabbing";
   } else if (hit.zone === "battery" && state.batteries.has(key)) {
     state.selectedObject = { zone: "battery", key };
     state.drag = {
@@ -799,6 +802,7 @@ canvas.addEventListener("mousedown", (e) => {
       x: mx,
       y: my,
     };
+    canvas.style.cursor = "grabbing";
   }
 });
 
@@ -814,6 +818,19 @@ canvas.addEventListener("mousemove", (e) => {
     if (Math.hypot(mx - state.drag.startX, my - state.drag.startY) > 6) {
       state.drag.moved = true;
     }
+    canvas.style.cursor = "grabbing";
+    return;
+  }
+
+  // Update cursor to show interactive objects
+  if (state.hover.zone) {
+    const k = `${state.hover.col},${state.hover.row}`;
+    const overObj =
+      (state.hover.zone === "panel" && state.panels.has(k)) ||
+      (state.hover.zone === "battery" && state.batteries.has(k));
+    canvas.style.cursor = overObj ? "grab" : "pointer";
+  } else {
+    canvas.style.cursor = "default";
   }
 });
 
@@ -892,6 +909,26 @@ canvas.addEventListener("mouseleave", () => {
   state.hover = { zone: null, col: -1, row: -1 };
   state.drag.active = false;
   state.drag.moved = false;
+  canvas.style.cursor = "default";
+});
+
+canvas.addEventListener("contextmenu", (e) => {
+  if (!state.started) return;
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const hit = hitTestZone(e.clientX - rect.left, e.clientY - rect.top);
+  if (hit.zone === "panel") {
+    const key = `${hit.col},${hit.row}`;
+    const panel = state.panels.get(key);
+    if (panel) {
+      const nextIdx = (ORIENTATIONS.indexOf(panel.orientation) + 1) % ORIENTATIONS.length;
+      panel.orientation = ORIENTATIONS[nextIdx];
+      state.selectedObject = { zone: "panel", key };
+      hudFacing.textContent = panel.orientation;
+      return;
+    }
+  }
+  state.selectedObject = null;
 });
 
 levelButtons.forEach((btn) => {
