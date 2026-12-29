@@ -55,6 +55,18 @@ const state = {
   batteryMode: "charging", // "charging" | "discharging" | "idle"
   selectedTool: "panel",
   selectedOrientationIndex: 2, // "S"
+  selectedObject: null, // { zone: "panel"|"battery", key: "c,r" }
+  drag: {
+    active: false,
+    moved: false,
+    zone: null,
+    originKey: null,
+    data: null,
+    startX: 0,
+    startY: 0,
+    x: 0,
+    y: 0,
+  },
   hover: { zone: null, col: -1, row: -1 },
   panelCols: 8,
   panelRows: 4,
@@ -378,7 +390,28 @@ function drawPanelArena(zone, sunFactor) {
       ctx.fillStyle = (r + c) % 2 === 0 ? "#b8c79b" : "#aec08f";
       ctx.fillRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
 
-      if (isHovered && state.selectedTool === "panel") {
+      const isDraggingThis =
+        state.drag.active &&
+        state.drag.moved &&
+        state.drag.zone === "panel" &&
+        state.drag.originKey === key;
+      const isSelected =
+        state.selectedObject &&
+        state.selectedObject.zone === "panel" &&
+        state.selectedObject.key === key;
+
+      if (isHovered && state.drag.active && state.drag.moved && state.drag.zone === "panel") {
+        const canDrop = !existing || key === state.drag.originKey;
+        ctx.fillStyle = canDrop ? "rgba(34, 197, 94, 0.28)" : "rgba(239, 68, 68, 0.3)";
+        ctx.fillRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
+        ctx.strokeStyle = canDrop ? "#22c55e" : "#ef4444";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+      } else if (isSelected) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
+      } else if (isHovered && state.selectedTool === "panel") {
         const canPlace = !existing && state.credits >= COSTS.panel;
         ctx.fillStyle = canPlace ? "rgba(34, 197, 94, 0.24)" : "rgba(239, 68, 68, 0.24)";
         ctx.fillRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
@@ -395,9 +428,14 @@ function drawPanelArena(zone, sunFactor) {
         ctx.strokeRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
       }
 
-      if (existing) {
+      if (existing && !isDraggingThis) {
         drawSolarPanel(cx, cy, cellW, cellH, sunFactor, existing.orientation, false);
-      } else if (isHovered && state.selectedTool === "panel" && state.credits >= COSTS.panel) {
+      } else if (
+        !state.drag.active &&
+        isHovered &&
+        state.selectedTool === "panel" &&
+        state.credits >= COSTS.panel
+      ) {
         drawSolarPanel(cx, cy, cellW, cellH, sunFactor, currentOrientation, true);
       }
     }
@@ -527,10 +565,34 @@ function drawBatteryZone(zone) {
       ctx.fillStyle = "#cbd5e1";
       ctx.fillRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
 
-      if (isHovered && state.selectedTool === "battery") {
-        ctx.fillStyle = "rgba(34, 197, 94, 0.25)";
+      const key = `${c},${r}`;
+      const existing = state.batteries.has(key);
+      const isDraggingThis =
+        state.drag.active &&
+        state.drag.moved &&
+        state.drag.zone === "battery" &&
+        state.drag.originKey === key;
+      const isSelected =
+        state.selectedObject &&
+        state.selectedObject.zone === "battery" &&
+        state.selectedObject.key === key;
+
+      if (isHovered && state.drag.active && state.drag.moved && state.drag.zone === "battery") {
+        const canDrop = !existing || key === state.drag.originKey;
+        ctx.fillStyle = canDrop ? "rgba(34, 197, 94, 0.28)" : "rgba(239, 68, 68, 0.3)";
         ctx.fillRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
-        ctx.strokeStyle = "#22c55e";
+        ctx.strokeStyle = canDrop ? "#22c55e" : "#ef4444";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+      } else if (isSelected) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+      } else if (isHovered && state.selectedTool === "battery") {
+        const canPlace = !existing && state.credits >= COSTS.battery;
+        ctx.fillStyle = canPlace ? "rgba(34, 197, 94, 0.25)" : "rgba(239, 68, 68, 0.25)";
+        ctx.fillRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+        ctx.strokeStyle = canPlace ? "#22c55e" : "#ef4444";
         ctx.lineWidth = 2;
         ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
       } else {
@@ -539,7 +601,7 @@ function drawBatteryZone(zone) {
         ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
       }
 
-      if (state.batteries.has(`${c},${r}`)) {
+      if (existing && !isDraggingThis) {
         drawBatteryUnit(cx, cy, cellW, cellH, state.batteryCharge);
       }
     }
@@ -639,6 +701,36 @@ function render() {
   drawPowerConduit(panelZone, batteryZone);
   drawPanelArena(panelZone, sunFactor);
   drawBatteryZone(batteryZone);
+
+  // Dragging preview sprite following the mouse cursor
+  if (state.drag.active && state.drag.moved) {
+    if (state.drag.zone === "panel") {
+      const cellW = panelZone.w / panelZone.cols;
+      const cellH = panelZone.h / panelZone.rows;
+      drawSolarPanel(
+        state.drag.x - cellW / 2,
+        state.drag.y - cellH / 2,
+        cellW,
+        cellH,
+        sunFactor,
+        state.drag.data.orientation,
+        true
+      );
+    } else if (state.drag.zone === "battery") {
+      const cellW = batteryZone.w / batteryZone.cols;
+      const cellH = batteryZone.h / batteryZone.rows;
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      drawBatteryUnit(
+        state.drag.x - cellW / 2,
+        state.drag.y - cellH / 2,
+        cellW,
+        cellH,
+        state.batteryCharge
+      );
+      ctx.restore();
+    }
+  }
 }
 
 function hitTestZone(mx, my) {
@@ -669,38 +761,137 @@ function hitTestZone(mx, my) {
   return { zone: null, col: -1, row: -1 };
 }
 
-canvas.addEventListener("mousemove", (e) => {
+canvas.addEventListener("mousedown", (e) => {
+  if (!state.started || e.button !== 0) return;
   const rect = canvas.getBoundingClientRect();
-  state.hover = hitTestZone(e.clientX - rect.left, e.clientY - rect.top);
-});
-
-canvas.addEventListener("mouseleave", () => {
-  state.hover = { zone: null, col: -1, row: -1 };
-});
-
-canvas.addEventListener("click", (e) => {
-  if (!state.started) return;
-  const rect = canvas.getBoundingClientRect();
-  const hit = hitTestZone(e.clientX - rect.left, e.clientY - rect.top);
-  if (!hit.zone) return;
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const hit = hitTestZone(mx, my);
+  if (!hit.zone) {
+    state.selectedObject = null;
+    return;
+  }
 
   const key = `${hit.col},${hit.row}`;
+  if (hit.zone === "panel" && state.panels.has(key)) {
+    state.selectedObject = { zone: "panel", key };
+    state.drag = {
+      active: true,
+      moved: false,
+      zone: "panel",
+      originKey: key,
+      data: state.panels.get(key),
+      startX: mx,
+      startY: my,
+      x: mx,
+      y: my,
+    };
+  } else if (hit.zone === "battery" && state.batteries.has(key)) {
+    state.selectedObject = { zone: "battery", key };
+    state.drag = {
+      active: true,
+      moved: false,
+      zone: "battery",
+      originKey: key,
+      data: true,
+      startX: mx,
+      startY: my,
+      x: mx,
+      y: my,
+    };
+  }
+});
 
+canvas.addEventListener("mousemove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  state.hover = hitTestZone(mx, my);
+
+  if (state.drag.active) {
+    state.drag.x = mx;
+    state.drag.y = my;
+    if (Math.hypot(mx - state.drag.startX, my - state.drag.startY) > 6) {
+      state.drag.moved = true;
+    }
+  }
+});
+
+canvas.addEventListener("mouseup", (e) => {
+  if (!state.started) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const hit = hitTestZone(mx, my);
+
+  if (state.drag.active) {
+    const drag = state.drag;
+    state.drag = {
+      active: false,
+      moved: false,
+      zone: null,
+      originKey: null,
+      data: null,
+      startX: 0,
+      startY: 0,
+      x: 0,
+      y: 0,
+    };
+
+    if (drag.moved) {
+      // Move only to a valid empty tile inside the matching zone (no overlaps)
+      if (hit.zone === drag.zone) {
+        const targetKey = `${hit.col},${hit.row}`;
+        if (drag.zone === "panel" && targetKey !== drag.originKey && !state.panels.has(targetKey)) {
+          state.panels.delete(drag.originKey);
+          state.panels.set(targetKey, drag.data);
+          state.selectedObject = { zone: "panel", key: targetKey };
+        } else if (
+          drag.zone === "battery" &&
+          targetKey !== drag.originKey &&
+          !state.batteries.has(targetKey)
+        ) {
+          state.batteries.delete(drag.originKey);
+          state.batteries.add(targetKey);
+          state.selectedObject = { zone: "battery", key: targetKey };
+        }
+      }
+      return;
+    }
+
+    // Simple click without dragging rotates a selected panel
+    if (drag.zone === "panel") {
+      const existing = state.panels.get(drag.originKey);
+      if (existing) {
+        const nextIdx = (ORIENTATIONS.indexOf(existing.orientation) + 1) % ORIENTATIONS.length;
+        existing.orientation = ORIENTATIONS[nextIdx];
+      }
+    }
+    return;
+  }
+
+  // Click on an empty tile places a new object
+  if (!hit.zone) return;
+  const key = `${hit.col},${hit.row}`;
   if (state.selectedTool === "panel" && hit.zone === "panel") {
     if (!state.panels.has(key) && state.credits >= COSTS.panel) {
       state.panels.set(key, { orientation: ORIENTATIONS[state.selectedOrientationIndex] });
       state.credits -= COSTS.panel;
-    } else if (state.panels.has(key)) {
-      const existing = state.panels.get(key);
-      const nextIdx = (ORIENTATIONS.indexOf(existing.orientation) + 1) % ORIENTATIONS.length;
-      existing.orientation = ORIENTATIONS[nextIdx];
+      state.selectedObject = { zone: "panel", key };
     }
   } else if (state.selectedTool === "battery" && hit.zone === "battery") {
     if (!state.batteries.has(key) && state.credits >= COSTS.battery) {
       state.batteries.add(key);
       state.credits -= COSTS.battery;
+      state.selectedObject = { zone: "battery", key };
     }
   }
+});
+
+canvas.addEventListener("mouseleave", () => {
+  state.hover = { zone: null, col: -1, row: -1 };
+  state.drag.active = false;
+  state.drag.moved = false;
 });
 
 levelButtons.forEach((btn) => {
@@ -722,6 +913,15 @@ btnCloseInstructions.addEventListener("click", () => {
 });
 
 function cycleOrientation() {
+  if (state.selectedObject && state.selectedObject.zone === "panel") {
+    const existing = state.panels.get(state.selectedObject.key);
+    if (existing) {
+      const nextIdx = (ORIENTATIONS.indexOf(existing.orientation) + 1) % ORIENTATIONS.length;
+      existing.orientation = ORIENTATIONS[nextIdx];
+      hudFacing.textContent = existing.orientation;
+      return;
+    }
+  }
   state.selectedOrientationIndex =
     (state.selectedOrientationIndex + 1) % ORIENTATIONS.length;
   hudFacing.textContent = ORIENTATIONS[state.selectedOrientationIndex];
