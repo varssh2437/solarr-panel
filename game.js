@@ -38,6 +38,7 @@ const ORIENTATION_EFFICIENCY = {
   W: 0.78,
 };
 const PANEL_BASE_KW = 5;
+const BATTERY_UNIT_KWH = 100;
 
 const state = {
   started: false,
@@ -49,6 +50,9 @@ const state = {
   day: 1,
   credits: 1200,
   batteryCharge: 0.45,
+  demandKw: 14,
+  netPowerKw: 0,
+  batteryMode: "charging", // "charging" | "discharging" | "idle"
   selectedTool: "panel",
   selectedOrientationIndex: 2, // "S"
   hover: { zone: null, col: -1, row: -1 },
@@ -147,11 +151,28 @@ function update(dt) {
   for (const panel of state.panels.values()) {
     outputKw += getPanelOutput(panel.orientation, sunFactor);
   }
-  const capacity = Math.max(1, state.batteries.size * 100);
-  state.batteryCharge = Math.min(1, state.batteryCharge + (outputKw * dt) / (capacity * 2.5));
+
+  // Varying energy demand so batteries realistically charge & discharge
+  state.demandKw = 14 + Math.sin(state.elapsed * 0.35 + 1.2) * 10;
+  state.netPowerKw = outputKw - state.demandKw;
+
+  const capacityKwh = Math.max(BATTERY_UNIT_KWH, state.batteries.size * BATTERY_UNIT_KWH);
+  const storedKwh = Math.max(
+    0,
+    Math.min(capacityKwh, state.batteryCharge * capacityKwh + state.netPowerKw * dt * 1.4)
+  );
+  state.batteryCharge = storedKwh / capacityKwh;
+
+  if (state.netPowerKw > 0.35 && state.batteryCharge < 0.999) {
+    state.batteryMode = "charging";
+  } else if (state.netPowerKw < -0.35 && state.batteryCharge > 0.001) {
+    state.batteryMode = "discharging";
+  } else {
+    state.batteryMode = "idle";
+  }
 
   hudOutput.textContent = `${outputKw.toFixed(1)} kW`;
-  hudBattery.textContent = `${Math.round(state.batteryCharge * 100)}%`;
+  hudBattery.textContent = `${Math.round(state.batteryCharge * 100)}% · ${Math.round(storedKwh)}/${capacityKwh} kWh`;
   hudCredits.textContent = `$${state.credits.toLocaleString()}`;
   hudDay.textContent = String(state.day);
   hudSun.textContent = `${Math.round(sunFactor * 100)}%`;
@@ -528,41 +549,84 @@ function drawBatteryZone(zone) {
 }
 
 function drawBatteryUnit(x, y, w, h, charge) {
-  const padX = w * 0.2;
-  const padY = h * 0.14;
+  const padX = w * 0.16;
+  const padY = h * 0.12;
   const bw = w - padX * 2;
   const bh = h - padY * 2;
   const bx = x + padX;
   const by = y + padY;
+  const isCharging = state.batteryMode === "charging";
+  const isDischarging = state.batteryMode === "discharging";
 
   // Shadow
-  ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+  ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
   ctx.fillRect(bx + 3, by + 4, bw, bh);
 
   // Body
   ctx.fillStyle = "#1e293b";
   ctx.beginPath();
-  ctx.roundRect(bx, by, bw, bh, 5);
+  ctx.roundRect(bx, by, bw, bh, 6);
   ctx.fill();
+
+  // State border glow
+  ctx.strokeStyle = isCharging
+    ? "rgba(34, 197, 94, 0.85)"
+    : isDischarging
+    ? "rgba(251, 146, 60, 0.85)"
+    : "rgba(148, 163, 184, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
 
   // Top terminal
   ctx.fillStyle = "#64748b";
   ctx.fillRect(bx + bw * 0.3, by - 4, bw * 0.4, 4);
 
-  // Charge level bar
-  const barPad = 5;
-  const maxBarH = bh - barPad * 2;
-  const fillH = Math.max(4, maxBarH * charge);
+  // Charge progress bar background
+  const barPad = 6;
+  const maxBarH = bh - barPad * 2 - 14;
+  const fillH = Math.max(2, maxBarH * charge);
   ctx.fillStyle = "#0f172a";
   ctx.fillRect(bx + barPad, by + barPad, bw - barPad * 2, maxBarH);
 
-  ctx.fillStyle = charge > 0.6 ? "#22c55e" : charge > 0.3 ? "#facc15" : "#ef4444";
-  ctx.fillRect(
-    bx + barPad,
-    by + barPad + (maxBarH - fillH),
-    bw - barPad * 2,
-    fillH
-  );
+  // Fill color
+  ctx.fillStyle = isCharging
+    ? "#22c55e"
+    : isDischarging
+    ? "#fb923c"
+    : charge > 0.6
+    ? "#22c55e"
+    : charge > 0.3
+    ? "#facc15"
+    : "#ef4444";
+
+  const fillY = by + barPad + (maxBarH - fillH);
+  ctx.fillRect(bx + barPad, fillY, bw - barPad * 2, fillH);
+
+  // Animated charging / discharging shimmer arrow inside bar
+  if (isCharging || isDischarging) {
+    const t = (state.elapsed * 1.4) % 1;
+    const arrowY = isCharging
+      ? by + barPad + maxBarH - t * maxBarH
+      : by + barPad + t * maxBarH;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const dir = isCharging ? 4 : -4;
+    ctx.moveTo(bx + bw / 2 - 5, arrowY + dir);
+    ctx.lineTo(bx + bw / 2, arrowY);
+    ctx.lineTo(bx + bw / 2 + 5, arrowY + dir);
+    ctx.stroke();
+  }
+
+  // Per-unit capacity & stored energy label
+  const stored = Math.round(charge * BATTERY_UNIT_KWH);
+  ctx.save();
+  ctx.font = "700 9.5px system-ui, -apple-system, sans-serif";
+  ctx.fillStyle = "#f1f5f9";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(`${stored}/${BATTERY_UNIT_KWH}`, bx + bw / 2, by + bh - 3);
+  ctx.restore();
 }
 
 function render() {
