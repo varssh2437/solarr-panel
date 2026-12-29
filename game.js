@@ -154,9 +154,23 @@ function getLayout() {
   return { horizonY, panelZone, batteryZone, gap };
 }
 
+const SUN_CONDITIONS = [
+  { name: "Clear", factor: 1.0 },
+  { name: "Partly Cloudy", factor: 0.78 },
+  { name: "Hazy", factor: 0.65 },
+  { name: "Peak Noon", factor: 1.1 },
+];
+
+function getSunCondition() {
+  const idx = Math.floor(state.elapsed / 18) % SUN_CONDITIONS.length;
+  return SUN_CONDITIONS[idx];
+}
+
 function getSunIntensity() {
   const cfg = LEVELS[state.level] || LEVELS[1];
-  return Math.max(0.25, Math.min(1, cfg.baseSun + Math.sin(state.elapsed * 0.25) * cfg.swing));
+  const cond = getSunCondition();
+  const raw = (cfg.baseSun + Math.sin(state.elapsed * 0.25) * cfg.swing) * cond.factor;
+  return Math.max(0.25, Math.min(1, raw));
 }
 
 function startGame() {
@@ -334,7 +348,8 @@ function update(dt) {
   hudBattery.textContent = `${Math.round(state.batteryCharge * 100)}% ${modeTag} · ${Math.round(storedKwh)}/${capacityKwh} kWh`;
   hudCredits.textContent = `$${Math.floor(state.credits).toLocaleString()}`;
   hudDay.textContent = String(state.day);
-  hudSun.textContent = `${Math.round(sunFactor * 100)}%`;
+  const sunCond = getSunCondition();
+  hudSun.textContent = `${Math.round(sunFactor * 100)}% · ${sunCond.name}`;
 }
 
 function drawSky(horizonY, sunFactor) {
@@ -511,7 +526,11 @@ function getDemandState() {
   const idx = Math.floor(state.elapsed / phaseDuration) % DEMAND_PHASES.length;
   const phase = DEMAND_PHASES[idx];
   const levelScale = 1 + (state.level - 1) * 0.18;
-  const kw = (phase.base + Math.sin(state.elapsed * 0.9) * phase.swing) * levelScale;
+  // Gradually increase demand during Level 1 progression (up to +45% over 90s)
+  const ramp = state.level === 1 && state.started
+    ? 1 + Math.min(0.45, ((90 - state.levelTimeLeft) / 90) * 0.45)
+    : 1;
+  const kw = (phase.base + Math.sin(state.elapsed * 0.9) * phase.swing) * levelScale * ramp;
   return { name: phase.name, kw: Math.max(4, kw) };
 }
 
