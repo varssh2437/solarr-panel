@@ -20,6 +20,7 @@ const btnPlay = document.getElementById("btn-play");
 const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
 const tutorialPanel = document.getElementById("tutorial-panel");
+const tutTimer = document.getElementById("tut-timer");
 const tutPanels = document.getElementById("tut-panels");
 const tutPanelsCount = document.getElementById("tut-panels-count");
 const tutBatteries = document.getElementById("tut-batteries");
@@ -55,6 +56,8 @@ const BATTERY_MAX_RATE_KW = 8;
 const state = {
   started: false,
   level: 1,
+  levelTimeLeft: 90,
+  levelStatus: "playing", // "playing" | "won" | "lost"
   rotatedToSouth: false,
   width: 0,
   height: 0,
@@ -160,6 +163,9 @@ function startGame() {
   const cfg = LEVELS[state.level] || LEVELS[1];
   state.credits = cfg.credits;
   state.day = state.level;
+  state.totalGeneratedKwh = 0;
+  state.levelTimeLeft = 90;
+  state.levelStatus = "playing";
   state.started = true;
   startScreen.classList.add("hidden");
   instructionsModal.classList.add("hidden");
@@ -170,26 +176,45 @@ function startGame() {
   }
 }
 
-function updateTutorial() {
+function updateTutorial(dt = 0) {
   if (!state.started || state.level !== 1 || !tutorialPanel) return;
 
-  const pCount = state.panels.size;
+  if (state.levelStatus === "playing") {
+    state.levelTimeLeft = Math.max(0, state.levelTimeLeft - dt);
+  }
+
+  const mins = Math.floor(state.levelTimeLeft / 60);
+  const secs = Math.floor(state.levelTimeLeft % 60);
+  if (tutTimer) {
+    if (state.levelStatus === "won") {
+      tutTimer.textContent = "Complete!";
+      tutTimer.style.color = "#4ade80";
+    } else if (state.levelStatus === "lost") {
+      tutTimer.textContent = "Time's Up";
+      tutTimer.style.color = "#f87171";
+    } else {
+      tutTimer.textContent = `${mins}:${String(secs).padStart(2, "0")}`;
+      tutTimer.style.color = state.levelTimeLeft <= 15 ? "#f87171" : "#facc15";
+    }
+  }
+
+  const genKwh = state.totalGeneratedKwh;
   const bCount = state.batteries.size;
-  const pDone = pCount >= 8;
-  const bDone = bCount >= 4;
+  const pDone = genKwh >= 60;
+  const bDone = bCount >= 4 && state.batteryCharge >= 0.4;
   const rDone = state.rotatedToSouth;
   const dDone = state.gridSatisfaction >= 0.99;
 
-  if (tutPanelsCount) tutPanelsCount.textContent = `${Math.min(pCount, 8)}/8`;
+  if (tutPanelsCount) tutPanelsCount.textContent = `${Math.min(Math.floor(genKwh), 60)}/60`;
   if (tutBatteriesCount) tutBatteriesCount.textContent = `${Math.min(bCount, 4)}/4`;
 
   if (tutPanels) {
     tutPanels.classList.toggle("done", pDone);
-    tutPanels.firstChild.textContent = `${pDone ? "✅" : "⬜"} Place 2 more solar panels (`;
+    tutPanels.firstChild.textContent = `${pDone ? "✅" : "⬜"} Generate 60 kWh (`;
   }
   if (tutBatteries) {
     tutBatteries.classList.toggle("done", bDone);
-    tutBatteries.firstChild.textContent = `${bDone ? "✅" : "⬜"} Add 1 more battery unit (`;
+    tutBatteries.firstChild.textContent = `${bDone ? "✅" : "⬜"} Battery ≥ 40% & 4 units (`;
   }
   if (tutRotate) {
     tutRotate.classList.toggle("done", rDone);
@@ -198,6 +223,15 @@ function updateTutorial() {
   if (tutDemand) {
     tutDemand.classList.toggle("done", dDone);
     tutDemand.textContent = `${dDone ? "✅" : "⬜"} Meet 100% of current demand`;
+  }
+
+  if (state.levelStatus === "playing") {
+    if (pDone && bDone && rDone && dDone) {
+      state.levelStatus = "won";
+      state.score += 500;
+    } else if (state.levelTimeLeft <= 0) {
+      state.levelStatus = "lost";
+    }
   }
 }
 
@@ -286,7 +320,7 @@ function update(dt) {
   if (hudScore) {
     hudScore.textContent = Math.floor(state.score).toLocaleString();
   }
-  updateTutorial();
+  updateTutorial(dt);
   const modeTag =
     state.batteryMode === "charging"
       ? "↑"
