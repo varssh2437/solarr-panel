@@ -10,8 +10,57 @@
   <div id="game-container">
     <canvas id="game-canvas" aria-label="2D Solar Farm Simulation Game"></canvas>
 
+    <!-- Start Screen Overlay -->
+    <section id="start-screen" aria-label="Start menu">
+      <div class="start-card">
+        <div class="start-badge">2D Simulation</div>
+        <h1 class="start-title">Solar Farm</h1>
+        <p class="start-desc">
+          Build and manage your own renewable energy farm. Place solar panels, expand
+          battery storage, and harness changing sunlight to power the grid.
+        </p>
+
+        <div class="level-select" role="group" aria-label="Level selection">
+          <span class="level-label">Select Level</span>
+          <div class="level-options">
+            <button class="level-btn active" data-level="1" type="button">
+              <strong>1</strong>
+              <span>Sunny Meadow</span>
+            </button>
+            <button class="level-btn" data-level="2" type="button">
+              <strong>2</strong>
+              <span>Cloudy Ridge</span>
+            </button>
+            <button class="level-btn" data-level="3" type="button">
+              <strong>3</strong>
+              <span>Desert Grid</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="start-actions">
+          <button id="btn-play" class="btn-primary" type="button">Play</button>
+          <button id="btn-instructions" class="btn-secondary" type="button">Instructions</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Instructions Modal -->
+    <section id="instructions-modal" class="hidden" aria-label="Instructions" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2>How to Play</h2>
+        <ul class="instructions-list">
+          <li><strong>Solar Panel ($100):</strong> Click an empty slot in the Solar Panel Arena to place a panel and generate kW from sunlight.</li>
+          <li><strong>Battery Unit ($150):</strong> Click a slot in the Battery Storage zone to expand energy storage capacity.</li>
+          <li><strong>Sunlight Cycle:</strong> Output rises and falls with changing sun intensity and drifting clouds.</li>
+          <li><strong>Goal:</strong> Grow your clean energy output and keep your battery bank charged!</li>
+        </ul>
+        <button id="btn-close-instructions" class="btn-primary" type="button">Got it</button>
+      </div>
+    </section>
+
     <!-- Clean Top HUD -->
-    <header id="hud-top" aria-label="Game status">
+    <header id="hud-top" class="hud-hidden" aria-label="Game status">
       <div class="hud-group">
         <div class="hud-chip">
           <span class="hud-icon" aria-hidden="true">☀️</span>
@@ -49,7 +98,7 @@
     </header>
 
     <!-- Bottom Tool Bar -->
-    <nav id="hud-bottom" aria-label="Build tools">
+    <nav id="hud-bottom" class="hud-hidden" aria-label="Build tools">
       <button class="tool-btn active" data-tool="panel" type="button">
         <span class="tool-icon" aria-hidden="true">🟦</span>
         <span class="tool-name">Solar Panel</span>

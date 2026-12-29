@@ -6,7 +6,21 @@ const hudBattery = document.getElementById("hud-battery");
 const hudCredits = document.getElementById("hud-credits");
 const hudDay = document.getElementById("hud-day");
 const hudSun = document.getElementById("hud-sun");
+const hudTop = document.getElementById("hud-top");
+const hudBottom = document.getElementById("hud-bottom");
+const startScreen = document.getElementById("start-screen");
+const instructionsModal = document.getElementById("instructions-modal");
+const btnPlay = document.getElementById("btn-play");
+const btnInstructions = document.getElementById("btn-instructions");
+const btnCloseInstructions = document.getElementById("btn-close-instructions");
+const levelButtons = document.querySelectorAll(".level-btn");
 const toolButtons = document.querySelectorAll(".tool-btn");
+
+const LEVELS = {
+  1: { name: "Sunny Meadow", credits: 1200, baseSun: 0.85, swing: 0.15 },
+  2: { name: "Cloudy Ridge", credits: 1000, baseSun: 0.65, swing: 0.25 },
+  3: { name: "Desert Grid", credits: 1500, baseSun: 0.92, swing: 0.08 },
+};
 
 const COSTS = {
   panel: 100,
@@ -14,6 +28,8 @@ const COSTS = {
 };
 
 const state = {
+  started: false,
+  level: 1,
   width: 0,
   height: 0,
   lastTime: 0,
@@ -83,7 +99,19 @@ function getLayout() {
 }
 
 function getSunIntensity() {
-  return 0.78 + Math.sin(state.elapsed * 0.25) * 0.22;
+  const cfg = LEVELS[state.level] || LEVELS[1];
+  return Math.max(0.25, Math.min(1, cfg.baseSun + Math.sin(state.elapsed * 0.25) * cfg.swing));
+}
+
+function startGame() {
+  const cfg = LEVELS[state.level] || LEVELS[1];
+  state.credits = cfg.credits;
+  state.day = state.level;
+  state.started = true;
+  startScreen.classList.add("hidden");
+  instructionsModal.classList.add("hidden");
+  hudTop.classList.remove("hud-hidden");
+  hudBottom.classList.remove("hud-hidden");
 }
 
 function update(dt) {
@@ -490,6 +518,7 @@ canvas.addEventListener("mouseleave", () => {
 });
 
 canvas.addEventListener("click", (e) => {
+  if (!state.started) return;
   const rect = canvas.getBoundingClientRect();
   const hit = hitTestZone(e.clientX - rect.left, e.clientY - rect.top);
   if (!hit.zone) return;
@@ -507,6 +536,24 @@ canvas.addEventListener("click", (e) => {
       state.credits -= COSTS.battery;
     }
   }
+});
+
+levelButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    levelButtons.forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.level = Number(btn.dataset.level) || 1;
+  });
+});
+
+btnPlay.addEventListener("click", startGame);
+
+btnInstructions.addEventListener("click", () => {
+  instructionsModal.classList.remove("hidden");
+});
+
+btnCloseInstructions.addEventListener("click", () => {
+  instructionsModal.classList.add("hidden");
 });
 
 toolButtons.forEach((btn) => {
