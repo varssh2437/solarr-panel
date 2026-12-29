@@ -47,14 +47,39 @@
 
     <!-- Instructions Modal -->
     <section id="instructions-modal" class="hidden" aria-label="Instructions" role="dialog" aria-modal="true">
-      <div class="modal-card">
+      <div class="modal-card modal-card--wide">
+        <div class="start-badge">Player Guide</div>
         <h2>How to Play</h2>
-        <ul class="instructions-list">
-          <li><strong>Solar Panel ($100):</strong> Click an empty slot in the Solar Panel Arena to place a panel and generate kW from sunlight.</li>
-          <li><strong>Battery Unit ($150):</strong> Click a slot in the Battery Storage zone to expand energy storage capacity.</li>
-          <li><strong>Sunlight Cycle:</strong> Output rises and falls with changing sun intensity and drifting clouds.</li>
-          <li><strong>Goal:</strong> Grow your clean energy output and keep your battery bank charged!</li>
-        </ul>
+        <div class="instructions-grid">
+          <div class="instruction-step">
+            <span class="step-icon" aria-hidden="true">🟦</span>
+            <div>
+              <h3>1. Position Solar Panels</h3>
+              <p>Select <strong>Solar Panel ($100)</strong> from the bottom toolbar and click any empty tile in the <strong>Solar Panel Arena</strong>. Space panels cleanly across open slots to maximize your array footprint.</p>
+            </div>
+          </div>
+          <div class="instruction-step">
+            <span class="step-icon" aria-hidden="true">🔋</span>
+            <div>
+              <h3>2. Connect Batteries</h3>
+              <p>Select <strong>Battery Unit ($150)</strong> and place units in the <strong>Battery Storage</strong> zone on the right. Every placed battery automatically links to the power conduit to store excess energy.</p>
+            </div>
+          </div>
+          <div class="instruction-step">
+            <span class="step-icon" aria-hidden="true">⚡</span>
+            <div>
+              <h3>3. Generate Electricity</h3>
+              <p>Panels convert sunlight into clean power (<strong>kW</strong>) shown in the top HUD. Output rises and falls with changing <strong>Sun %</strong> and drifting clouds, sending glowing energy pulses to your batteries.</p>
+            </div>
+          </div>
+          <div class="instruction-step">
+            <span class="step-icon" aria-hidden="true">📈</span>
+            <div>
+              <h3>4. Satisfy Changing Energy Demands</h3>
+              <p>As sunlight shifts across levels (<em>Sunny Meadow</em>, <em>Cloudy Ridge</em>, <em>Desert Grid</em>), balance panel output with enough battery capacity to keep charge levels healthy and prevent shortages.</p>
+            </div>
+          </div>
+        </div>
         <button id="btn-close-instructions" class="btn-primary" type="button">Got it</button>
       </div>
     </section>
