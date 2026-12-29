@@ -160,8 +160,15 @@ function update(dt) {
 
   const sunFactor = getSunIntensity();
   let outputKw = 0;
-  for (const panel of state.panels.values()) {
-    outputKw += getPanelOutput(panel.orientation, sunFactor);
+  for (const [key, panel] of state.panels.entries()) {
+    const col = Number(key.split(",")[0]);
+    const localSun = getLocalSunFactor(col, sunFactor);
+    outputKw += getPanelOutput(panel.orientation, localSun);
+  }
+
+  // Earn credits gradually from generated electricity
+  if (state.started) {
+    state.credits += outputKw * dt * 0.35;
   }
 
   // Varying energy demand so batteries realistically charge & discharge
@@ -185,7 +192,7 @@ function update(dt) {
 
   hudOutput.textContent = `${outputKw.toFixed(1)} kW`;
   hudBattery.textContent = `${Math.round(state.batteryCharge * 100)}% · ${Math.round(storedKwh)}/${capacityKwh} kWh`;
-  hudCredits.textContent = `$${state.credits.toLocaleString()}`;
+  hudCredits.textContent = `$${Math.floor(state.credits).toLocaleString()}`;
   hudDay.textContent = String(state.day);
   hudSun.textContent = `${Math.round(sunFactor * 100)}%`;
 }
@@ -351,6 +358,20 @@ function drawZoneLabel(zone, label) {
   ctx.restore();
 }
 
+function getLocalSunFactor(col, baseSun) {
+  const { panelZone } = getLayout();
+  const panelNormX = (panelZone.x + ((col + 0.5) / state.panelCols) * panelZone.w) / Math.max(1, state.width);
+  let shade = 0;
+  for (const c of state.clouds) {
+    const dist = Math.abs(c.x - panelNormX);
+    const radius = 0.085 * c.s;
+    if (dist < radius) {
+      shade = Math.max(shade, (1 - dist / radius) * 0.28);
+    }
+  }
+  return Math.max(0.2, baseSun * (1 - shade));
+}
+
 function getPanelOutput(orientation, sunFactor) {
   const eff = ORIENTATION_EFFICIENCY[orientation] || 0.85;
   return PANEL_BASE_KW * eff * sunFactor;
@@ -440,14 +461,14 @@ function drawPanelArena(zone, sunFactor) {
       }
 
       if (existing && !isDraggingThis) {
-        drawSolarPanel(cx, cy, cellW, cellH, sunFactor, existing.orientation, false);
+        drawSolarPanel(cx, cy, cellW, cellH, getLocalSunFactor(c, sunFactor), existing.orientation, false);
       } else if (
         !state.drag.active &&
         isHovered &&
         state.selectedTool === "panel" &&
         state.credits >= COSTS.panel
       ) {
-        drawSolarPanel(cx, cy, cellW, cellH, sunFactor, currentOrientation, true);
+        drawSolarPanel(cx, cy, cellW, cellH, getLocalSunFactor(c, sunFactor), currentOrientation, true);
       }
     }
   }
