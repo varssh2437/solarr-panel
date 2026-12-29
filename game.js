@@ -19,6 +19,12 @@ const instructionsModal = document.getElementById("instructions-modal");
 const btnPlay = document.getElementById("btn-play");
 const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
+const resultModal = document.getElementById("result-modal");
+const resultBadge = document.getElementById("result-badge");
+const resultTitle = document.getElementById("result-title");
+const resultDesc = document.getElementById("result-desc");
+const btnNextLevel = document.getElementById("btn-next-level");
+const btnRetryLevel = document.getElementById("btn-retry-level");
 const tutorialPanel = document.getElementById("tutorial-panel");
 const tutTimer = document.getElementById("tut-timer");
 const tutPanels = document.getElementById("tut-panels");
@@ -56,6 +62,7 @@ const BATTERY_MAX_RATE_KW = 8;
 const state = {
   started: false,
   level: 1,
+  unlockedLevel: Number(localStorage.getItem("solar_farm_unlocked_level")) || 1,
   levelTimeLeft: 90,
   levelStatus: "playing", // "playing" | "won" | "lost"
   rotatedToSouth: false,
@@ -173,6 +180,50 @@ function getSunIntensity() {
   return Math.max(0.25, Math.min(1, raw));
 }
 
+function updateLevelButtons() {
+  levelButtons.forEach((btn) => {
+    const lvl = Number(btn.dataset.level) || 1;
+    const locked = lvl > state.unlockedLevel;
+    btn.disabled = locked;
+    btn.style.opacity = locked ? "0.45" : "1";
+    btn.style.cursor = locked ? "not-allowed" : "pointer";
+    btn.classList.toggle("active", lvl === state.level);
+  });
+}
+
+function showResultModal(won) {
+  if (!resultModal) return;
+  if (won) {
+    const timeBonus = Math.round(state.levelTimeLeft * 10);
+    state.score += 500 + timeBonus;
+    state.credits += 300;
+    if (state.level === 1 && state.unlockedLevel < 2) {
+      state.unlockedLevel = 2;
+      localStorage.setItem("solar_farm_unlocked_level", "2");
+    }
+    updateLevelButtons();
+    if (resultBadge) resultBadge.textContent = "Victory";
+    if (resultTitle) resultTitle.textContent = `Level ${state.level} Complete!`;
+    if (resultDesc) {
+      resultDesc.textContent =
+        `Score: ${Math.floor(state.score).toLocaleString()} (+${500 + timeBonus} bonus) · ` +
+        `Generated: ${state.totalGeneratedKwh.toFixed(1)} kWh · ` +
+        `Level 2: Cloudy Ridge is now unlocked!`;
+    }
+    if (btnNextLevel) btnNextLevel.classList.remove("hidden");
+  } else {
+    if (resultBadge) resultBadge.textContent = "Time's Up";
+    if (resultTitle) resultTitle.textContent = `Level ${state.level} Incomplete`;
+    if (resultDesc) {
+      resultDesc.textContent =
+        `You generated ${state.totalGeneratedKwh.toFixed(1)} kWh with a score of ` +
+        `${Math.floor(state.score).toLocaleString()}. Add more panels & batteries and try again!`;
+    }
+    if (btnNextLevel) btnNextLevel.classList.add("hidden");
+  }
+  resultModal.classList.remove("hidden");
+}
+
 function startGame() {
   const cfg = LEVELS[state.level] || LEVELS[1];
   state.credits = cfg.credits;
@@ -181,6 +232,7 @@ function startGame() {
   state.levelTimeLeft = 90;
   state.levelStatus = "playing";
   state.started = true;
+  if (resultModal) resultModal.classList.add("hidden");
   startScreen.classList.add("hidden");
   instructionsModal.classList.add("hidden");
   hudTop.classList.remove("hud-hidden");
@@ -242,9 +294,10 @@ function updateTutorial(dt = 0) {
   if (state.levelStatus === "playing") {
     if (pDone && bDone && rDone && dDone) {
       state.levelStatus = "won";
-      state.score += 500;
+      showResultModal(true);
     } else if (state.levelTimeLeft <= 0) {
       state.levelStatus = "lost";
+      showResultModal(false);
     }
   }
 }
@@ -1142,11 +1195,28 @@ canvas.addEventListener("contextmenu", (e) => {
 
 levelButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
-    levelButtons.forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    state.level = Number(btn.dataset.level) || 1;
+    const lvl = Number(btn.dataset.level) || 1;
+    if (lvl > state.unlockedLevel) return;
+    state.level = lvl;
+    updateLevelButtons();
   });
 });
+
+if (btnNextLevel) {
+  btnNextLevel.addEventListener("click", () => {
+    state.level = Math.min(3, state.level + 1);
+    updateLevelButtons();
+    startGame();
+  });
+}
+
+if (btnRetryLevel) {
+  btnRetryLevel.addEventListener("click", () => {
+    startGame();
+  });
+}
+
+updateLevelButtons();
 
 btnPlay.addEventListener("click", startGame);
 
