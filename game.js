@@ -19,6 +19,13 @@ const instructionsModal = document.getElementById("instructions-modal");
 const btnPlay = document.getElementById("btn-play");
 const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
+const tutorialPanel = document.getElementById("tutorial-panel");
+const tutPanels = document.getElementById("tut-panels");
+const tutPanelsCount = document.getElementById("tut-panels-count");
+const tutBatteries = document.getElementById("tut-batteries");
+const tutBatteriesCount = document.getElementById("tut-batteries-count");
+const tutRotate = document.getElementById("tut-rotate");
+const tutDemand = document.getElementById("tut-demand");
 const levelButtons = document.querySelectorAll(".level-btn");
 const toolButtons = document.querySelectorAll(".tool-btn");
 
@@ -48,6 +55,7 @@ const BATTERY_MAX_RATE_KW = 8;
 const state = {
   started: false,
   level: 1,
+  rotatedToSouth: false,
   width: 0,
   height: 0,
   lastTime: 0,
@@ -157,6 +165,40 @@ function startGame() {
   instructionsModal.classList.add("hidden");
   hudTop.classList.remove("hud-hidden");
   hudBottom.classList.remove("hud-hidden");
+  if (tutorialPanel) {
+    tutorialPanel.classList.toggle("hidden", state.level !== 1);
+  }
+}
+
+function updateTutorial() {
+  if (!state.started || state.level !== 1 || !tutorialPanel) return;
+
+  const pCount = state.panels.size;
+  const bCount = state.batteries.size;
+  const pDone = pCount >= 8;
+  const bDone = bCount >= 4;
+  const rDone = state.rotatedToSouth;
+  const dDone = state.gridSatisfaction >= 0.99;
+
+  if (tutPanelsCount) tutPanelsCount.textContent = `${Math.min(pCount, 8)}/8`;
+  if (tutBatteriesCount) tutBatteriesCount.textContent = `${Math.min(bCount, 4)}/4`;
+
+  if (tutPanels) {
+    tutPanels.classList.toggle("done", pDone);
+    tutPanels.firstChild.textContent = `${pDone ? "✅" : "⬜"} Place 2 more solar panels (`;
+  }
+  if (tutBatteries) {
+    tutBatteries.classList.toggle("done", bDone);
+    tutBatteries.firstChild.textContent = `${bDone ? "✅" : "⬜"} Add 1 more battery unit (`;
+  }
+  if (tutRotate) {
+    tutRotate.classList.toggle("done", rDone);
+    tutRotate.textContent = `${rDone ? "✅" : "⬜"} Rotate a panel to face South (S)`;
+  }
+  if (tutDemand) {
+    tutDemand.classList.toggle("done", dDone);
+    tutDemand.textContent = `${dDone ? "✅" : "⬜"} Meet 100% of current demand`;
+  }
 }
 
 function update(dt) {
@@ -244,6 +286,7 @@ function update(dt) {
   if (hudScore) {
     hudScore.textContent = Math.floor(state.score).toLocaleString();
   }
+  updateTutorial();
   const modeTag =
     state.batteryMode === "charging"
       ? "↑"
@@ -994,6 +1037,7 @@ canvas.addEventListener("mouseup", (e) => {
       if (existing) {
         const nextIdx = (ORIENTATIONS.indexOf(existing.orientation) + 1) % ORIENTATIONS.length;
         existing.orientation = ORIENTATIONS[nextIdx];
+        if (existing.orientation === "S") state.rotatedToSouth = true;
       }
     }
     return;
@@ -1067,6 +1111,7 @@ function cycleOrientation() {
     if (existing) {
       const nextIdx = (ORIENTATIONS.indexOf(existing.orientation) + 1) % ORIENTATIONS.length;
       existing.orientation = ORIENTATIONS[nextIdx];
+      if (existing.orientation === "S") state.rotatedToSouth = true;
       hudFacing.textContent = existing.orientation;
       return;
     }

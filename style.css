@@ -322,6 +322,46 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Level 1 Tutorial Panel */
+#tutorial-panel {
+  position: fixed;
+  bottom: 84px;
+  left: 16px;
+  width: 268px;
+  padding: 12px 14px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  border-radius: 14px;
+  backdrop-filter: blur(8px);
+  color: var(--hud-text);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.24);
+  z-index: 12;
+}
+
+.tutorial-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+}
+
+.tutorial-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--hud-muted);
+}
+
+.tutorial-steps li.done {
+  color: #4ade80;
+  text-decoration: line-through;
+}
+
 /* Bottom Tool Bar */
 #hud-bottom {
   position: fixed;
