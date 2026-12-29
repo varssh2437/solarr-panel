@@ -22,7 +22,29 @@ const btnCloseInstructions = document.getElementById("btn-close-instructions");
 const btnPause = document.getElementById("btn-pause");
 const pauseModal = document.getElementById("pause-modal");
 const btnResume = document.getElementById("btn-resume");
+const btnRestart = document.getElementById("btn-restart");
 const btnMenu = document.getElementById("btn-menu");
+
+// Lightweight Web Audio API sound effects (no external files)
+let audioCtx = null;
+function playTone(freq, duration = 0.09, type = "sine", vol = 0.08) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch {
+    // Ignore audio errors when autoplay is blocked
+  }
+}
 const resultModal = document.getElementById("result-modal");
 const resultBadge = document.getElementById("result-badge");
 const resultTitle = document.getElementById("result-title");
@@ -203,6 +225,7 @@ function updateLevelButtons() {
 function showResultModal(won) {
   if (!resultModal) return;
   if (won) {
+    playTone(660, 0.14, "triangle", 0.09);
     const timeBonus = Math.round(state.levelTimeLeft * 10);
     state.score += 500 + timeBonus;
     state.credits += 300;
@@ -224,6 +247,7 @@ function showResultModal(won) {
     }
     if (btnNextLevel) btnNextLevel.classList.remove("hidden");
   } else {
+    playTone(220, 0.22, "sawtooth", 0.06);
     if (resultBadge) resultBadge.textContent = "Time's Up";
     if (resultTitle) resultTitle.textContent = `Level ${state.level} Incomplete`;
     if (resultDesc) {
@@ -1359,6 +1383,13 @@ if (btnPause) {
 if (btnResume) {
   btnResume.addEventListener("click", () => {
     if (state.gameState === "paused") setGameState("playing");
+  });
+}
+
+if (btnRestart) {
+  btnRestart.addEventListener("click", () => {
+    playTone(520, 0.1, "triangle", 0.07);
+    startGame();
   });
 }
 
