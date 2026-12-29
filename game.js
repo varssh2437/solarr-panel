@@ -616,15 +616,31 @@ function getDemandState() {
   return { name: phase.name, kw: Math.max(4, kw) };
 }
 
+function drawCloudShadows(horizonY) {
+  ctx.save();
+  for (const c of state.clouds) {
+    const cx = c.x * state.width;
+    const w = 135 * c.s;
+    const h = state.height - horizonY;
+    const grad = ctx.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0);
+    grad.addColorStop(0, "rgba(15, 23, 42, 0)");
+    grad.addColorStop(0.5, "rgba(15, 23, 42, 0.16)");
+    grad.addColorStop(1, "rgba(15, 23, 42, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - w / 2, horizonY, w, h);
+  }
+  ctx.restore();
+}
+
 function getLocalSunFactor(col, baseSun) {
   const { panelZone } = getLayout();
   const panelNormX = (panelZone.x + ((col + 0.5) / state.panelCols) * panelZone.w) / Math.max(1, state.width);
   let shade = 0;
   for (const c of state.clouds) {
     const dist = Math.abs(c.x - panelNormX);
-    const radius = 0.085 * c.s;
+    const radius = 0.095 * c.s;
     if (dist < radius) {
-      shade = Math.max(shade, (1 - dist / radius) * 0.28);
+      shade = Math.max(shade, (1 - dist / radius) * 0.45);
     }
   }
   return Math.max(0.2, baseSun * (1 - shade));
@@ -991,6 +1007,7 @@ function render() {
   drawPowerConduit(panelZone, batteryZone);
   drawPanelArena(panelZone, sunFactor);
   drawBatteryZone(batteryZone);
+  drawCloudShadows(horizonY);
 
   // Dragging preview sprite following the mouse cursor
   if (state.drag.active && state.drag.moved) {
