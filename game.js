@@ -395,6 +395,17 @@ function drawPanelArena(zone, sunFactor) {
         state.drag.moved &&
         state.drag.zone === "panel" &&
         state.drag.originKey === key;
+
+      // Subtle empty-slot grid coordinate
+      if (!existing && !isDraggingThis) {
+        ctx.save();
+        ctx.font = "600 9px system-ui, -apple-system, sans-serif";
+        ctx.fillStyle = "rgba(30, 52, 34, 0.35)";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(`${String.fromCharCode(65 + c)}${r + 1}`, cx + 6, cy + 5);
+        ctx.restore();
+      }
       const isSelected =
         state.selectedObject &&
         state.selectedObject.zone === "panel" &&
@@ -441,7 +452,7 @@ function drawPanelArena(zone, sunFactor) {
     }
   }
 
-  drawZoneLabel(zone, "SOLAR PANEL ARENA");
+  drawZoneLabel(zone, `SOLAR PANEL ARENA · ${state.panels.size}/${zone.cols * zone.rows}`);
 }
 
 function drawSolarPanel(x, y, w, h, sunFactor, orientation, isGhost) {
@@ -607,7 +618,7 @@ function drawBatteryZone(zone) {
     }
   }
 
-  drawZoneLabel(zone, "BATTERY STORAGE");
+  drawZoneLabel(zone, `BATTERY STORAGE · ${state.batteries.size}/${zone.cols * zone.rows}`);
 }
 
 function drawBatteryUnit(x, y, w, h, charge) {
