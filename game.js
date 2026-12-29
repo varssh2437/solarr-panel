@@ -2,6 +2,7 @@ const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
 const hudOutput = document.getElementById("hud-output");
+const hudDemand = document.getElementById("hud-demand");
 const hudBattery = document.getElementById("hud-battery");
 const hudCredits = document.getElementById("hud-credits");
 const hudDay = document.getElementById("hud-day");
@@ -39,6 +40,7 @@ const ORIENTATION_EFFICIENCY = {
 };
 const PANEL_BASE_KW = 5;
 const BATTERY_UNIT_KWH = 100;
+const BATTERY_MAX_RATE_KW = 8;
 
 const state = {
   started: false,
@@ -175,23 +177,45 @@ function update(dt) {
   state.demandKw = 14 + Math.sin(state.elapsed * 0.35 + 1.2) * 10;
   state.netPowerKw = outputKw - state.demandKw;
 
-  const capacityKwh = Math.max(BATTERY_UNIT_KWH, state.batteries.size * BATTERY_UNIT_KWH);
-  const storedKwh = Math.max(
-    0,
-    Math.min(capacityKwh, state.batteryCharge * capacityKwh + state.netPowerKw * dt * 1.4)
-  );
-  state.batteryCharge = storedKwh / capacityKwh;
+  const numBatteries = state.batteries.size;
+  const capacityKwh = numBatteries * BATTERY_UNIT_KWH;
+  const maxFlowKw = numBatteries * BATTERY_MAX_RATE_KW;
+  const clampedFlowKw = Math.max(-maxFlowKw, Math.min(maxFlowKw, state.netPowerKw));
 
-  if (state.netPowerKw > 0.35 && state.batteryCharge < 0.999) {
-    state.batteryMode = "charging";
-  } else if (state.netPowerKw < -0.35 && state.batteryCharge > 0.001) {
-    state.batteryMode = "discharging";
+  let storedKwh = 0;
+  if (capacityKwh > 0) {
+    storedKwh = Math.max(
+      0,
+      Math.min(capacityKwh, state.batteryCharge * capacityKwh + clampedFlowKw * dt * 1.4)
+    );
+    state.batteryCharge = storedKwh / capacityKwh;
+  } else {
+    state.batteryCharge = 0;
+  }
+
+  if (capacityKwh === 0) {
+    state.batteryMode = "empty";
+  } else if (state.netPowerKw > 0.35) {
+    state.batteryMode = state.batteryCharge >= 0.999 ? "full" : "charging";
+  } else if (state.netPowerKw < -0.35) {
+    state.batteryMode = state.batteryCharge <= 0.001 ? "empty" : "discharging";
   } else {
     state.batteryMode = "idle";
   }
 
   hudOutput.textContent = `${outputKw.toFixed(1)} kW`;
-  hudBattery.textContent = `${Math.round(state.batteryCharge * 100)}% · ${Math.round(storedKwh)}/${capacityKwh} kWh`;
+  if (hudDemand) hudDemand.textContent = `${state.demandKw.toFixed(1)} kW`;
+  const modeTag =
+    state.batteryMode === "charging"
+      ? "↑"
+      : state.batteryMode === "discharging"
+      ? "↓"
+      : state.batteryMode === "full"
+      ? "FULL"
+      : state.batteryMode === "empty"
+      ? "LOW"
+      : "•";
+  hudBattery.textContent = `${Math.round(state.batteryCharge * 100)}% ${modeTag} · ${Math.round(storedKwh)}/${capacityKwh} kWh`;
   hudCredits.textContent = `$${Math.floor(state.credits).toLocaleString()}`;
   hudDay.textContent = String(state.day);
   hudSun.textContent = `${Math.round(sunFactor * 100)}%`;
