@@ -1,13 +1,39 @@
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
+const hudOutput = document.getElementById("hud-output");
+const hudBattery = document.getElementById("hud-battery");
+const hudCredits = document.getElementById("hud-credits");
+const hudDay = document.getElementById("hud-day");
+const hudSun = document.getElementById("hud-sun");
+const toolButtons = document.querySelectorAll(".tool-btn");
+
+const COSTS = {
+  panel: 100,
+  battery: 150,
+};
+
 const state = {
   width: 0,
   height: 0,
   lastTime: 0,
   elapsed: 0,
-  gridCols: 12,
-  gridRows: 6,
+  day: 1,
+  credits: 1200,
+  batteryCharge: 0.45,
+  selectedTool: "panel",
+  hover: { zone: null, col: -1, row: -1 },
+  panelCols: 8,
+  panelRows: 4,
+  batteryCols: 2,
+  batteryRows: 4,
+  panels: new Set(["0,0", "1,0", "0,1", "1,1", "2,1", "3,1"]),
+  batteries: new Set(["0,0", "0,1", "0,2"]),
+  clouds: [
+    { x: 0.14, y: 0.14, s: 1.0, speed: 0.008 },
+    { x: 0.48, y: 0.1, s: 0.85, speed: 0.006 },
+    { x: 0.78, y: 0.19, s: 0.7, speed: 0.01 },
+  ],
 };
 
 function resizeCanvas() {
@@ -23,91 +49,473 @@ function resizeCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function getFarmBounds() {
-  const horizonY = state.height * 0.36;
-  const padX = Math.max(24, state.width * 0.06);
-  const padTop = 28;
-  const padBottom = Math.max(24, state.height * 0.08);
+function getLayout() {
+  const horizonY = Math.max(150, state.height * 0.31);
+  const padX = Math.max(24, state.width * 0.05);
+  const topOffset = 28;
+  const bottomPad = 88;
+  const availW = state.width - padX * 2;
+  const availH = Math.max(180, state.height - horizonY - topOffset - bottomPad);
+  const gap = Math.max(20, availW * 0.035);
 
-  return {
-    horizonY,
+  const batteryW = Math.min(220, availW * 0.22);
+  const panelW = availW - batteryW - gap;
+
+  const panelZone = {
     x: padX,
-    y: horizonY + padTop,
-    w: state.width - padX * 2,
-    h: state.height - horizonY - padTop - padBottom,
+    y: horizonY + topOffset,
+    w: panelW,
+    h: availH,
+    cols: state.panelCols,
+    rows: state.panelRows,
   };
+
+  const batteryZone = {
+    x: padX + panelW + gap,
+    y: horizonY + topOffset,
+    w: batteryW,
+    h: availH,
+    cols: state.batteryCols,
+    rows: state.batteryRows,
+  };
+
+  return { horizonY, panelZone, batteryZone, gap };
+}
+
+function getSunIntensity() {
+  return 0.78 + Math.sin(state.elapsed * 0.25) * 0.22;
 }
 
 function update(dt) {
   state.elapsed += dt;
+
+  for (const cloud of state.clouds) {
+    cloud.x += cloud.speed * dt;
+    if (cloud.x > 1.15) cloud.x = -0.15;
+  }
+
+  const sunFactor = getSunIntensity();
+  const outputKw = state.panels.size * 5 * sunFactor;
+  const capacity = Math.max(1, state.batteries.size * 100);
+  state.batteryCharge = Math.min(1, state.batteryCharge + (outputKw * dt) / (capacity * 2.5));
+
+  hudOutput.textContent = `${outputKw.toFixed(1)} kW`;
+  hudBattery.textContent = `${Math.round(state.batteryCharge * 100)}%`;
+  hudCredits.textContent = `$${state.credits.toLocaleString()}`;
+  hudDay.textContent = String(state.day);
+  hudSun.textContent = `${Math.round(sunFactor * 100)}%`;
 }
 
-function drawSky(horizonY) {
+function drawSky(horizonY, sunFactor) {
   const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
-  skyGrad.addColorStop(0, "#4ea8de");
-  skyGrad.addColorStop(1, "#bde0fe");
+  skyGrad.addColorStop(0, "#3b98d8");
+  skyGrad.addColorStop(0.7, "#8dd0fb");
+  skyGrad.addColorStop(1, "#dff2ff");
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, state.width, horizonY);
 
-  // Sun
+  // Sun position
   const sunX = state.width * 0.82;
-  const sunY = horizonY * 0.4;
-  const sunRadius = Math.min(state.width, state.height) * 0.055;
-  const pulse = Math.sin(state.elapsed * 2) * 3;
+  const sunY = horizonY * 0.42;
+  const sunRadius = Math.max(24, Math.min(state.width, state.height) * 0.052);
+  const pulse = Math.sin(state.elapsed * 1.8) * 4;
 
-  const glow = ctx.createRadialGradient(sunX, sunY, sunRadius * 0.4, sunX, sunY, sunRadius * 2.2 + pulse);
-  glow.addColorStop(0, "rgba(255, 232, 102, 0.95)");
-  glow.addColorStop(0.5, "rgba(255, 214, 70, 0.35)");
+  // Volumetric sunbeams across the arena
+  ctx.save();
+  ctx.globalAlpha = 0.1 + sunFactor * 0.08;
+  const rayGrad = ctx.createLinearGradient(sunX, sunY, state.width * 0.2, state.height);
+  rayGrad.addColorStop(0, "rgba(255, 243, 176, 0.75)");
+  rayGrad.addColorStop(1, "rgba(255, 243, 176, 0)");
+  ctx.fillStyle = rayGrad;
+
+  for (let i = 0; i < 4; i++) {
+    const spread = (i - 1.5) * 0.16;
+    const x1 = state.width * (0.1 + i * 0.22);
+    const x2 = x1 + state.width * (0.14 + spread * 0.2);
+    ctx.beginPath();
+    ctx.moveTo(sunX, sunY);
+    ctx.lineTo(x1, state.height);
+    ctx.lineTo(x2, state.height);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Sun glow & disc
+  const glow = ctx.createRadialGradient(
+    sunX,
+    sunY,
+    sunRadius * 0.3,
+    sunX,
+    sunY,
+    sunRadius * 2.8 + pulse
+  );
+  glow.addColorStop(0, "rgba(255, 245, 160, 0.98)");
+  glow.addColorStop(0.4, "rgba(255, 214, 70, 0.38)");
   glow.addColorStop(1, "rgba(255, 214, 70, 0)");
 
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(sunX, sunY, sunRadius * 2.2 + pulse, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, sunRadius * 2.8 + pulse, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = "#ffe066";
   ctx.beginPath();
   ctx.arc(sunX, sunY, sunRadius, 0, Math.PI * 2);
   ctx.fill();
+
+  // Soft clouds
+  for (const c of state.clouds) {
+    drawCloud(c.x * state.width, c.y * horizonY * 1.4 + 28, c.s);
+  }
+
+  // Distant rolling hills
+  ctx.fillStyle = "#6fa964";
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.quadraticCurveTo(state.width * 0.22, horizonY - 26, state.width * 0.45, horizonY - 8);
+  ctx.quadraticCurveTo(state.width * 0.72, horizonY + 10, state.width, horizonY - 22);
+  ctx.lineTo(state.width, horizonY + 6);
+  ctx.lineTo(0, horizonY + 6);
+  ctx.closePath();
+  ctx.fill();
 }
 
-function drawGround(bounds) {
-  const groundGrad = ctx.createLinearGradient(0, bounds.horizonY, 0, state.height);
-  groundGrad.addColorStop(0, "#6ab04c");
-  groundGrad.addColorStop(1, "#498431");
+function drawCloud(x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.arc(18, -8, 22, 0, Math.PI * 2);
+  ctx.arc(40, -2, 18, 0, Math.PI * 2);
+  ctx.arc(20, 8, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawGround(horizonY) {
+  const groundGrad = ctx.createLinearGradient(0, horizonY, 0, state.height);
+  groundGrad.addColorStop(0, "#63a34a");
+  groundGrad.addColorStop(1, "#3f7a2d");
   ctx.fillStyle = groundGrad;
-  ctx.fillRect(0, bounds.horizonY, state.width, state.height - bounds.horizonY);
+  ctx.fillRect(0, horizonY, state.width, state.height - horizonY);
 
-  // Subtle buildable grid
-  const cellW = bounds.w / state.gridCols;
-  const cellH = bounds.h / state.gridRows;
+  // Tiled grass pattern
+  const tileSize = 48;
+  const rows = Math.ceil((state.height - horizonY) / tileSize);
+  const cols = Math.ceil(state.width / tileSize);
 
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const tx = c * tileSize;
+      const ty = horizonY + r * tileSize;
+      const isAlt = (r + c) % 2 === 0;
+      ctx.fillStyle = isAlt ? "rgba(255, 255, 255, 0.045)" : "rgba(0, 0, 0, 0.035)";
+      ctx.fillRect(tx, ty, tileSize, tileSize);
+    }
+  }
+}
+
+function drawPowerConduit(panelZone, batteryZone) {
+  const y = panelZone.y + panelZone.h * 0.5;
+  const startX = panelZone.x + panelZone.w;
+  const endX = batteryZone.x;
+
+  // Gravel walkway between arenas
+  ctx.fillStyle = "#c9bfa8";
+  ctx.fillRect(startX + 4, y - 16, endX - startX - 8, 32);
+
+  // Power cable
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(startX, y);
+  ctx.lineTo(endX, y);
+  ctx.stroke();
+
+  // Animated energy pulses moving from panels to batteries
+  const pulseCount = 2;
+  for (let i = 0; i < pulseCount; i++) {
+    const t = (state.elapsed * 0.8 + i / pulseCount) % 1;
+    const px = startX + (endX - startX) * t;
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.arc(px, y, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawZoneLabel(zone, label) {
+  ctx.save();
+  ctx.font = "700 12px system-ui, -apple-system, sans-serif";
+  const textW = ctx.measureText(label).width;
+  const badgeW = textW + 20;
+  const badgeH = 22;
+  const bx = zone.x + 10;
+  const by = zone.y - badgeH + 6;
+
+  ctx.fillStyle = "rgba(15, 29, 24, 0.78)";
+  ctx.beginPath();
+  ctx.roundRect(bx, by, badgeW, badgeH, 6);
+  ctx.fill();
+
+  ctx.fillStyle = "#f4f9f6";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, bx + 10, by + badgeH / 2 + 0.5);
+  ctx.restore();
+}
+
+function drawPanelArena(zone, sunFactor) {
+  // Base gravel pad
+  ctx.fillStyle = "rgba(214, 206, 184, 0.9)";
+  ctx.beginPath();
+  ctx.roundRect(zone.x - 6, zone.y - 6, zone.w + 12, zone.h + 12, 12);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(56, 78, 52, 0.55)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const cellW = zone.w / zone.cols;
+  const cellH = zone.h / zone.rows;
+
+  for (let r = 0; r < zone.rows; r++) {
+    for (let c = 0; c < zone.cols; c++) {
+      const cx = zone.x + c * cellW;
+      const cy = zone.y + r * cellH;
+      const isHovered =
+        state.hover.zone === "panel" && state.hover.col === c && state.hover.row === r;
+
+      // Ground tile
+      ctx.fillStyle = (r + c) % 2 === 0 ? "#b8c79b" : "#aec08f";
+      ctx.fillRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
+
+      if (isHovered && state.selectedTool === "panel") {
+        ctx.fillStyle = "rgba(250, 204, 21, 0.28)";
+        ctx.fillRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+      } else {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.32)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
+      }
+
+      if (state.panels.has(`${c},${r}`)) {
+        drawSolarPanel(cx, cy, cellW, cellH, sunFactor);
+      }
+    }
+  }
+
+  drawZoneLabel(zone, "SOLAR PANEL ARENA");
+}
+
+function drawSolarPanel(x, y, w, h, sunFactor) {
+  const pad = Math.min(w, h) * 0.14;
+  const px = x + pad;
+  const py = y + pad;
+  const pw = w - pad * 2;
+  const ph = h - pad * 2;
+
+  // Shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+  ctx.fillRect(px + 4, py + 6, pw, ph);
+
+  // Frame
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillRect(px - 2, py - 2, pw + 4, ph + 4);
+
+  // Photovoltaic surface
+  const grad = ctx.createLinearGradient(px, py, px + pw, py + ph);
+  grad.addColorStop(0, "#1d4ed8");
+  grad.addColorStop(0.5, "#1e3a8a");
+  grad.addColorStop(1, "#0f2766");
+  ctx.fillStyle = grad;
+  ctx.fillRect(px, py, pw, ph);
+
+  // Sun glint sheen
+  ctx.fillStyle = `rgba(255, 255, 255, ${0.12 + sunFactor * 0.14})`;
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.lineTo(px + pw * 0.45, py);
+  ctx.lineTo(px + pw * 0.15, py + ph);
+  ctx.lineTo(px, py + ph);
+  ctx.closePath();
+  ctx.fill();
+
+  // Cell grid lines
+  ctx.strokeStyle = "rgba(191, 219, 254, 0.45)";
   ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(px + pw / 2, py);
+  ctx.lineTo(px + pw / 2, py + ph);
+  ctx.moveTo(px, py + ph / 2);
+  ctx.lineTo(px + pw, py + ph / 2);
+  ctx.stroke();
+}
 
-  for (let c = 0; c <= state.gridCols; c++) {
-    const x = bounds.x + c * cellW;
-    ctx.beginPath();
-    ctx.moveTo(x, bounds.y);
-    ctx.lineTo(x, bounds.y + bounds.h);
-    ctx.stroke();
+function drawBatteryZone(zone) {
+  // Concrete pad
+  ctx.fillStyle = "#94a3b8";
+  ctx.beginPath();
+  ctx.roundRect(zone.x - 6, zone.y - 6, zone.w + 12, zone.h + 12, 12);
+  ctx.fill();
+
+  ctx.strokeStyle = "#475569";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const cellW = zone.w / zone.cols;
+  const cellH = zone.h / zone.rows;
+
+  for (let r = 0; r < zone.rows; r++) {
+    for (let c = 0; c < zone.cols; c++) {
+      const cx = zone.x + c * cellW;
+      const cy = zone.y + r * cellH;
+      const isHovered =
+        state.hover.zone === "battery" && state.hover.col === c && state.hover.row === r;
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+
+      if (isHovered && state.selectedTool === "battery") {
+        ctx.fillStyle = "rgba(34, 197, 94, 0.25)";
+        ctx.fillRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+        ctx.strokeStyle = "#22c55e";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+      } else {
+        ctx.strokeStyle = "rgba(71, 85, 105, 0.25)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+      }
+
+      if (state.batteries.has(`${c},${r}`)) {
+        drawBatteryUnit(cx, cy, cellW, cellH, state.batteryCharge);
+      }
+    }
   }
 
-  for (let r = 0; r <= state.gridRows; r++) {
-    const y = bounds.y + r * cellH;
-    ctx.beginPath();
-    ctx.moveTo(bounds.x, y);
-    ctx.lineTo(bounds.x + bounds.w, y);
-    ctx.stroke();
-  }
+  drawZoneLabel(zone, "BATTERY STORAGE");
+}
+
+function drawBatteryUnit(x, y, w, h, charge) {
+  const padX = w * 0.2;
+  const padY = h * 0.14;
+  const bw = w - padX * 2;
+  const bh = h - padY * 2;
+  const bx = x + padX;
+  const by = y + padY;
+
+  // Shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+  ctx.fillRect(bx + 3, by + 4, bw, bh);
+
+  // Body
+  ctx.fillStyle = "#1e293b";
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, 5);
+  ctx.fill();
+
+  // Top terminal
+  ctx.fillStyle = "#64748b";
+  ctx.fillRect(bx + bw * 0.3, by - 4, bw * 0.4, 4);
+
+  // Charge level bar
+  const barPad = 5;
+  const maxBarH = bh - barPad * 2;
+  const fillH = Math.max(4, maxBarH * charge);
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(bx + barPad, by + barPad, bw - barPad * 2, maxBarH);
+
+  ctx.fillStyle = charge > 0.6 ? "#22c55e" : charge > 0.3 ? "#facc15" : "#ef4444";
+  ctx.fillRect(
+    bx + barPad,
+    by + barPad + (maxBarH - fillH),
+    bw - barPad * 2,
+    fillH
+  );
 }
 
 function render() {
   ctx.clearRect(0, 0, state.width, state.height);
-  const bounds = getFarmBounds();
-  drawSky(bounds.horizonY);
-  drawGround(bounds);
+  const { horizonY, panelZone, batteryZone } = getLayout();
+  const sunFactor = getSunIntensity();
+
+  drawSky(horizonY, sunFactor);
+  drawGround(horizonY);
+  drawPowerConduit(panelZone, batteryZone);
+  drawPanelArena(panelZone, sunFactor);
+  drawBatteryZone(batteryZone);
 }
+
+function hitTestZone(mx, my) {
+  const { panelZone, batteryZone } = getLayout();
+
+  if (
+    mx >= panelZone.x &&
+    mx <= panelZone.x + panelZone.w &&
+    my >= panelZone.y &&
+    my <= panelZone.y + panelZone.h
+  ) {
+    const col = Math.floor(((mx - panelZone.x) / panelZone.w) * panelZone.cols);
+    const row = Math.floor(((my - panelZone.y) / panelZone.h) * panelZone.rows);
+    return { zone: "panel", col, row };
+  }
+
+  if (
+    mx >= batteryZone.x &&
+    mx <= batteryZone.x + batteryZone.w &&
+    my >= batteryZone.y &&
+    my <= batteryZone.y + batteryZone.h
+  ) {
+    const col = Math.floor(((mx - batteryZone.x) / batteryZone.w) * batteryZone.cols);
+    const row = Math.floor(((my - batteryZone.y) / batteryZone.h) * batteryZone.rows);
+    return { zone: "battery", col, row };
+  }
+
+  return { zone: null, col: -1, row: -1 };
+}
+
+canvas.addEventListener("mousemove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  state.hover = hitTestZone(e.clientX - rect.left, e.clientY - rect.top);
+});
+
+canvas.addEventListener("mouseleave", () => {
+  state.hover = { zone: null, col: -1, row: -1 };
+});
+
+canvas.addEventListener("click", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const hit = hitTestZone(e.clientX - rect.left, e.clientY - rect.top);
+  if (!hit.zone) return;
+
+  const key = `${hit.col},${hit.row}`;
+
+  if (state.selectedTool === "panel" && hit.zone === "panel") {
+    if (!state.panels.has(key) && state.credits >= COSTS.panel) {
+      state.panels.add(key);
+      state.credits -= COSTS.panel;
+    }
+  } else if (state.selectedTool === "battery" && hit.zone === "battery") {
+    if (!state.batteries.has(key) && state.credits >= COSTS.battery) {
+      state.batteries.add(key);
+      state.credits -= COSTS.battery;
+    }
+  }
+});
+
+toolButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    toolButtons.forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.selectedTool = btn.dataset.tool;
+  });
+});
 
 function gameLoop(timestamp) {
   const dt = state.lastTime ? Math.min(0.05, (timestamp - state.lastTime) / 1000) : 0;
