@@ -175,8 +175,9 @@ function update(dt) {
     state.credits += outputKw * dt * 0.35;
   }
 
-  // Energy distribution: solar serves demand first, then battery covers deficit
-  state.demandKw = 14 + Math.sin(state.elapsed * 0.35 + 1.2) * 10;
+  // Dynamic demand phases requiring players to adjust panels & batteries
+  const demandInfo = getDemandState();
+  state.demandKw = demandInfo.kw;
   state.netPowerKw = outputKw - state.demandKw;
 
   const numBatteries = state.batteries.size;
@@ -216,7 +217,9 @@ function update(dt) {
 
   hudOutput.textContent = `${outputKw.toFixed(1)} kW`;
   if (hudDemand) {
-    hudDemand.textContent = `${state.demandKw.toFixed(1)} kW · ${Math.round(state.gridSatisfaction * 100)}%`;
+    const pct = Math.round(state.gridSatisfaction * 100);
+    hudDemand.textContent = `${state.demandKw.toFixed(1)} kW · ${pct}% (${demandInfo.name})`;
+    hudDemand.style.color = pct >= 99 ? "#4ade80" : pct >= 75 ? "#facc15" : "#f87171";
   }
   const modeTag =
     state.batteryMode === "charging"
@@ -393,6 +396,23 @@ function drawZoneLabel(zone, label) {
   ctx.textBaseline = "middle";
   ctx.fillText(label, bx + 10, by + badgeH / 2 + 0.5);
   ctx.restore();
+}
+
+const DEMAND_PHASES = [
+  { name: "Off-Peak", base: 8, swing: 2 },
+  { name: "Morning Rush", base: 16, swing: 3 },
+  { name: "Peak Load", base: 26, swing: 4 },
+  { name: "Evening Surge", base: 20, swing: 4 },
+  { name: "Night Low", base: 10, swing: 2 },
+];
+
+function getDemandState() {
+  const phaseDuration = 12; // seconds per demand phase
+  const idx = Math.floor(state.elapsed / phaseDuration) % DEMAND_PHASES.length;
+  const phase = DEMAND_PHASES[idx];
+  const levelScale = 1 + (state.level - 1) * 0.18;
+  const kw = (phase.base + Math.sin(state.elapsed * 0.9) * phase.swing) * levelScale;
+  return { name: phase.name, kw: Math.max(4, kw) };
 }
 
 function getLocalSunFactor(col, baseSun) {
