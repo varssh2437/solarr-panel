@@ -632,6 +632,19 @@ function drawCloudShadows(horizonY) {
   ctx.restore();
 }
 
+function isCloudCoveringPanel(col) {
+  const { panelZone } = getLayout();
+  const panelX = panelZone.x + ((col + 0.5) / state.panelCols) * panelZone.w;
+  for (const c of state.clouds) {
+    const cloudX = c.x * state.width;
+    const halfW = (135 * c.s) / 2;
+    if (panelX >= cloudX - halfW && panelX <= cloudX + halfW) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function getLocalSunFactor(col, baseSun) {
   const { panelZone } = getLayout();
   const panelNormX = (panelZone.x + ((col + 0.5) / state.panelCols) * panelZone.w) / Math.max(1, state.width);
@@ -735,7 +748,12 @@ function drawPanelArena(zone, sunFactor) {
       }
 
       if (existing && !isDraggingThis) {
+        const covered = isCloudCoveringPanel(c);
         drawSolarPanel(cx, cy, cellW, cellH, getLocalSunFactor(c, sunFactor), existing.orientation, false);
+        if (covered) {
+          ctx.fillStyle = "rgba(15, 23, 42, 0.2)";
+          ctx.fillRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
+        }
       } else if (
         !state.drag.active &&
         isHovered &&
