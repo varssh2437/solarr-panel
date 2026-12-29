@@ -176,8 +176,11 @@ function getSunCondition() {
 function getSunIntensity() {
   const cfg = LEVELS[state.level] || LEVELS[1];
   const cond = getSunCondition();
-  const raw = (cfg.baseSun + Math.sin(state.elapsed * 0.25) * cfg.swing) * cond.factor;
-  return Math.max(0.25, Math.min(1, raw));
+  // Temporary dust / haze reduction window in higher levels
+  const dipCycle = state.elapsed % 27;
+  const dustDip = state.level >= 2 && dipCycle > 20 && dipCycle < 25 ? 0.72 : 1.0;
+  const raw = (cfg.baseSun + Math.sin(state.elapsed * 0.25) * cfg.swing) * cond.factor * dustDip;
+  return Math.max(0.2, Math.min(1, raw));
 }
 
 function updateLevelButtons() {
@@ -612,8 +615,12 @@ function getDemandState() {
   const ramp = state.level === 1 && state.started
     ? 1 + Math.min(0.45, ((90 - state.levelTimeLeft) / 90) * 0.45)
     : 1;
-  const kw = (phase.base + Math.sin(state.elapsed * 0.9) * phase.swing) * levelScale * ramp;
-  return { name: phase.name, kw: Math.max(4, kw) };
+  // Periodic unpredictable demand spike in higher levels
+  const spikeCycle = state.elapsed % 23;
+  const isSpike = state.level >= 2 && spikeCycle > 17 && spikeCycle < 22;
+  const spikeMult = isSpike ? 1.4 : 1.0;
+  const kw = (phase.base + Math.sin(state.elapsed * 0.9) * phase.swing) * levelScale * ramp * spikeMult;
+  return { name: isSpike ? `${phase.name} · SPIKE` : phase.name, kw: Math.max(4, kw) };
 }
 
 function drawCloudShadows(horizonY) {
