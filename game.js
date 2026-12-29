@@ -53,6 +53,8 @@ const state = {
   credits: 1200,
   batteryCharge: 0.45,
   demandKw: 14,
+  suppliedKw: 14,
+  gridSatisfaction: 1,
   netPowerKw: 0,
   batteryMode: "charging", // "charging" | "discharging" | "idle"
   selectedTool: "panel",
@@ -173,25 +175,34 @@ function update(dt) {
     state.credits += outputKw * dt * 0.35;
   }
 
-  // Varying energy demand so batteries realistically charge & discharge
+  // Energy distribution: solar serves demand first, then battery covers deficit
   state.demandKw = 14 + Math.sin(state.elapsed * 0.35 + 1.2) * 10;
   state.netPowerKw = outputKw - state.demandKw;
 
   const numBatteries = state.batteries.size;
   const capacityKwh = numBatteries * BATTERY_UNIT_KWH;
   const maxFlowKw = numBatteries * BATTERY_MAX_RATE_KW;
-  const clampedFlowKw = Math.max(-maxFlowKw, Math.min(maxFlowKw, state.netPowerKw));
+  const currentStoredKwh = state.batteryCharge * capacityKwh;
 
-  let storedKwh = 0;
-  if (capacityKwh > 0) {
-    storedKwh = Math.max(
-      0,
-      Math.min(capacityKwh, state.batteryCharge * capacityKwh + clampedFlowKw * dt * 1.4)
-    );
-    state.batteryCharge = storedKwh / capacityKwh;
-  } else {
-    state.batteryCharge = 0;
+  const solarToDemandKw = Math.min(outputKw, state.demandKw);
+  const surplusKw = Math.max(0, outputKw - state.demandKw);
+  const deficitKw = Math.max(0, state.demandKw - outputKw);
+
+  let storedKwh = currentStoredKwh;
+  let batteryToDemandKw = 0;
+
+  if (surplusKw > 0 && capacityKwh > 0) {
+    const chargeKw = Math.min(surplusKw, maxFlowKw);
+    storedKwh = Math.min(capacityKwh, currentStoredKwh + chargeKw * dt * 1.4);
+  } else if (deficitKw > 0 && capacityKwh > 0) {
+    const maxDischargeByEnergy = currentStoredKwh / Math.max(0.016, dt * 1.4);
+    batteryToDemandKw = Math.min(deficitKw, maxFlowKw, maxDischargeByEnergy);
+    storedKwh = Math.max(0, currentStoredKwh - batteryToDemandKw * dt * 1.4);
   }
+
+  state.suppliedKw = solarToDemandKw + batteryToDemandKw;
+  state.gridSatisfaction = state.demandKw > 0 ? Math.min(1, state.suppliedKw / state.demandKw) : 1;
+  state.batteryCharge = capacityKwh > 0 ? storedKwh / capacityKwh : 0;
 
   if (capacityKwh === 0) {
     state.batteryMode = "empty";
@@ -204,7 +215,9 @@ function update(dt) {
   }
 
   hudOutput.textContent = `${outputKw.toFixed(1)} kW`;
-  if (hudDemand) hudDemand.textContent = `${state.demandKw.toFixed(1)} kW`;
+  if (hudDemand) {
+    hudDemand.textContent = `${state.demandKw.toFixed(1)} kW · ${Math.round(state.gridSatisfaction * 100)}%`;
+  }
   const modeTag =
     state.batteryMode === "charging"
       ? "↑"
