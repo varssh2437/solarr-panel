@@ -86,12 +86,12 @@
 
     <!-- Clean Top HUD -->
     <header id="hud-top" class="hud-hidden" aria-label="Game status">
-      <div class="hud-group">
+      <div class="hud-group" style="flex-wrap: wrap;">
         <div class="hud-chip">
           <span class="hud-icon" aria-hidden="true">☀️</span>
           <div class="hud-text">
-            <span class="hud-label">Output</span>
-            <span class="hud-value" id="hud-output">0 kW</span>
+            <span class="hud-label">Total Generated</span>
+            <span class="hud-value" id="hud-output">0 kWh (0.0 kW)</span>
           </div>
         </div>
         <div class="hud-chip">
@@ -106,6 +106,27 @@
           <div class="hud-text">
             <span class="hud-label">Battery</span>
             <span class="hud-value" id="hud-battery">45% · 135/300 kWh</span>
+          </div>
+        </div>
+        <div class="hud-chip">
+          <span class="hud-icon" aria-hidden="true">🔻</span>
+          <div class="hud-text">
+            <span class="hud-label">Shortage</span>
+            <span class="hud-value" id="hud-shortage">0.0 kW</span>
+          </div>
+        </div>
+        <div class="hud-chip">
+          <span class="hud-icon" aria-hidden="true">🔺</span>
+          <div class="hud-text">
+            <span class="hud-label">Surplus</span>
+            <span class="hud-value" id="hud-surplus">0.0 kW</span>
+          </div>
+        </div>
+        <div class="hud-chip">
+          <span class="hud-icon" aria-hidden="true">🏆</span>
+          <div class="hud-text">
+            <span class="hud-label">Score</span>
+            <span class="hud-value" id="hud-score">0</span>
           </div>
         </div>
         <div class="hud-chip">

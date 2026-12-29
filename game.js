@@ -4,6 +4,9 @@ const ctx = canvas.getContext("2d");
 const hudOutput = document.getElementById("hud-output");
 const hudDemand = document.getElementById("hud-demand");
 const hudBattery = document.getElementById("hud-battery");
+const hudShortage = document.getElementById("hud-shortage");
+const hudSurplus = document.getElementById("hud-surplus");
+const hudScore = document.getElementById("hud-score");
 const hudCredits = document.getElementById("hud-credits");
 const hudDay = document.getElementById("hud-day");
 const hudSun = document.getElementById("hud-sun");
@@ -51,6 +54,8 @@ const state = {
   elapsed: 0,
   day: 1,
   credits: 1200,
+  totalGeneratedKwh: 0,
+  score: 0,
   batteryCharge: 0.45,
   demandKw: 14,
   suppliedKw: 14,
@@ -170,9 +175,10 @@ function update(dt) {
     outputKw += getPanelOutput(panel.orientation, localSun);
   }
 
-  // Earn credits gradually from generated electricity
+  // Earn credits and accumulate energy/score during gameplay
   if (state.started) {
     state.credits += outputKw * dt * 0.35;
+    state.totalGeneratedKwh += outputKw * dt * 0.25;
   }
 
   // Dynamic demand phases requiring players to adjust panels & batteries
@@ -215,11 +221,28 @@ function update(dt) {
     state.batteryMode = "idle";
   }
 
-  hudOutput.textContent = `${outputKw.toFixed(1)} kW`;
+  const shortageKw = Math.max(0, state.demandKw - state.suppliedKw);
+  const surplusDisplayKw = Math.max(0, outputKw - state.demandKw);
+  if (state.started) {
+    state.score += state.gridSatisfaction >= 0.99 ? dt * 12 : dt * state.gridSatisfaction * 4;
+  }
+
+  hudOutput.textContent = `${state.totalGeneratedKwh.toFixed(1)} kWh (${outputKw.toFixed(1)} kW)`;
   if (hudDemand) {
     const pct = Math.round(state.gridSatisfaction * 100);
     hudDemand.textContent = `${state.demandKw.toFixed(1)} kW · ${pct}% (${demandInfo.name})`;
     hudDemand.style.color = pct >= 99 ? "#4ade80" : pct >= 75 ? "#facc15" : "#f87171";
+  }
+  if (hudShortage) {
+    hudShortage.textContent = `${shortageKw.toFixed(1)} kW`;
+    hudShortage.style.color = shortageKw > 0.1 ? "#f87171" : "#f4f9f6";
+  }
+  if (hudSurplus) {
+    hudSurplus.textContent = `${surplusDisplayKw.toFixed(1)} kW`;
+    hudSurplus.style.color = surplusDisplayKw > 0.1 ? "#4ade80" : "#f4f9f6";
+  }
+  if (hudScore) {
+    hudScore.textContent = Math.floor(state.score).toLocaleString();
   }
   const modeTag =
     state.batteryMode === "charging"
