@@ -23,6 +23,7 @@ const btnPause = document.getElementById("btn-pause");
 const pauseModal = document.getElementById("pause-modal");
 const btnResume = document.getElementById("btn-resume");
 const btnRestart = document.getElementById("btn-restart");
+const btnHudRestart = document.getElementById("btn-hud-restart");
 const btnMenu = document.getElementById("btn-menu");
 
 // Lightweight Web Audio API sound effects (no external files)
@@ -1388,6 +1389,13 @@ if (btnResume) {
 
 if (btnRestart) {
   btnRestart.addEventListener("click", () => {
+    playTone(520, 0.1, "triangle", 0.07);
+    startGame();
+  });
+}
+
+if (btnHudRestart) {
+  btnHudRestart.addEventListener("click", () => {
     playTone(520, 0.1, "triangle", 0.07);
     startGame();
   });
