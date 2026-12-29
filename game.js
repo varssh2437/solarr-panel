@@ -398,8 +398,17 @@ function update(dt) {
 
   const shortageKw = Math.max(0, state.demandKw - state.suppliedKw);
   const surplusDisplayKw = Math.max(0, outputKw - state.demandKw);
-  if (state.started) {
-    state.score += state.gridSatisfaction >= 0.99 ? dt * 12 : dt * state.gridSatisfaction * 4;
+  if (state.started && state.levelStatus === "playing") {
+    if (state.gridSatisfaction >= 0.99) {
+      // Reward meeting full demand + bonus for healthy battery reserve
+      const reserveBonus = state.batteryCharge >= 0.5 ? 6 : 0;
+      state.score += dt * (12 + reserveBonus);
+    } else if (shortageKw > 0.1) {
+      // Deduct points for failing to meet demand
+      state.score = Math.max(0, state.score - dt * Math.min(18, shortageKw * 1.6));
+    } else {
+      state.score += dt * state.gridSatisfaction * 4;
+    }
   }
 
   hudOutput.textContent = `${state.totalGeneratedKwh.toFixed(1)} kWh (${outputKw.toFixed(1)} kW)`;
